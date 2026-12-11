@@ -6,11 +6,12 @@
 <meta name="theme-color" content="#0B1A3A">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
 <title>حكايات</title>
 <style>
 :root{--navy:#0B1A3A;--navy2:#13264F;--gold:#D4AF37;--paper:#D9BC8C;--ink:#000}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;font-family:"Segoe UI",Tahoma,sans-serif;background:var(--navy);color:#f3ead0}
+body{margin:0;font-family:"Cairo","Segoe UI",Tahoma,sans-serif;background:var(--navy);color:#f3ead0}
 header{position:sticky;top:0;z-index:5;background:var(--navy);display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--gold)}
 header input{flex:1;padding:10px 14px;border-radius:20px;border:1px solid var(--gold);background:var(--navy2);color:#fff;font-size:16px}
 button{font:inherit;cursor:pointer}
@@ -36,7 +37,7 @@ h2{margin:14px 12px 4px;color:var(--gold);font-size:18px}
 .rbar{position:sticky;top:0;display:flex;gap:6px;align-items:center;background:var(--navy);color:var(--gold);padding:8px 10px;z-index:2}
 .rbar b{flex:1;font-size:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .rbar button{background:none;border:1px solid var(--gold);color:var(--gold);border-radius:6px;padding:4px 10px}
-.page{max-width:680px;margin:0 auto;padding:20px 20px 80px;line-height:2;font-family:"Traditional Arabic","Amiri",serif}
+.page{max-width:680px;margin:0 auto;padding:20px 20px 80px;line-height:2;font-family:"Amiri","Traditional Arabic",serif}
 .page h1{font-size:1.5em;text-align:center}
 .page .cover,.page img{max-width:100%;border-radius:4px;display:block;margin:12px auto}
 .page p{margin:0 0 .8em;white-space:pre-wrap}
@@ -51,13 +52,30 @@ h2{margin:14px 12px 4px;color:var(--gold);font-size:18px}
 .btn.d{background:#a33;color:#fff}
 #login{position:fixed;inset:0;z-index:30;background:#0B1A3Af5;display:none;padding:24px;overflow:auto}#login.on{display:block}#login label{display:block;margin:14px 0 4px;color:var(--gold)}#login input{width:100%;padding:12px;border-radius:8px;border:1px solid var(--gold);background:var(--navy2);color:#fff;font:inherit}
 #toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:var(--gold);color:var(--navy);padding:10px 18px;border-radius:20px;z-index:50;display:none;font-weight:600}
+body{overscroll-behavior-y:contain}
+.card{border-color:#8a6d1f;position:relative;box-shadow:0 2px 8px #0006}
+.card p{font-family:"Amiri",serif;font-size:17px;border-top:1px solid #8a6d1f;text-align:center}
+h2{font-family:"Amiri",serif;font-size:22px;text-align:center}
+h2::before,h2::after{content:" ❖ ";font-size:13px}
+.heart{position:absolute;top:6px;left:6px;z-index:2;width:34px;height:34px;border-radius:50%;border:0;background:#000a;color:var(--gold);font-size:20px;padding:0}
+.new{position:absolute;top:8px;right:8px;z-index:2;background:var(--gold);color:var(--navy);font-size:12px;font-weight:700;padding:2px 8px;border-radius:10px}
+.cont{margin:12px;padding:12px 14px;border:1px solid var(--gold);border-radius:8px;background:linear-gradient(90deg,#1c3266,var(--navy2));display:flex;gap:10px;align-items:center;cursor:pointer}
+.cont span{color:var(--gold);font-size:13px}.cont b{flex:1;font-family:"Amiri",serif;font-size:17px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.cont i{font-style:normal;color:var(--gold)}
+#reader:not(.night){background:radial-gradient(ellipse at center,#e3c999 0%,#d9bc8c 60%,#bf9f6b 100%)}
+.page{border-inline:1px solid #8a6d1f55}
+.page h1{font-family:"Amiri",serif;border-bottom:2px double #8a6d1f;padding-bottom:10px}
+#ptr{height:0;overflow:hidden;text-align:center;color:var(--gold);font-size:13px;line-height:50px}
+#splash{position:fixed;inset:0;z-index:100;background:#000;display:grid;place-items:center;transition:opacity .6s}
+#splash img{width:42vw;max-width:200px;border-radius:24px}
 </style>
 </head>
 <body>
+<div id="splash"><img src="icon-192.png" alt=""></div>
 <header>
   <input id="q" type="search" placeholder="ابحث عن قصة...">
   <button class="ib" id="menuBtn" aria-label="الأقسام">☰</button>
 </header>
+<div id="ptr">↓ اسحب للتحديث</div>
 <main id="main"></main>
 <button class="fab" id="fab" style="display:none" aria-label="كتابة قصة">✎</button>
 
@@ -67,7 +85,7 @@ h2{margin:14px 12px 4px;color:var(--gold);font-size:18px}
   <div class="rbar">
     <button id="rBack">رجوع</button><b id="rTitle"></b>
     <button id="fMinus">أ-</button><button id="fPlus">أ+</button><button id="nightBtn">◐</button>
-    <button id="rEdit" style="display:none">تعديل</button>
+    <button id="rFav">♡</button><button id="rEdit" style="display:none">تعديل</button>
   </div>
   <article class="page" id="page"></article>
 </div>
@@ -120,11 +138,16 @@ function initData(){
   auth.onAuthStateChanged(u => { isDev = !!u; render(); });
   stories = LS.get("cache", []);
   render();
-  db.collection("stories").orderBy("updated","desc").onSnapshot(s => {
-    stories = s.docs.map(d => ({id:d.id, ...d.data()}));
+  const apply = (snap, fromCache) => {
+    stories = snap.docs.map(d => ({id:d.id, ...d.data()}));
     try{ LS.set("cache", stories.map(x=>({...x, images:[], cover:x.cover||""}))) }catch(e){}
+    if(!known && stories.length && !fromCache){ known = stories.map(x=>x.id); LS.set("known", known); }
+    const n = stories.filter(x=>isNew(x.id)).length;
+    if(n && !shownNew){ shownNew = true; toast(n+" قصص جديدة"); }
     render();
-  }, ()=>{});
+  };
+  db.collection("stories").orderBy("updated","desc").onSnapshot(sn => apply(sn, sn.metadata.fromCache), ()=>{});
+  window.refreshStories = () => db.collection("stories").orderBy("updated","desc").get({source:"server"}).then(sn => apply(sn, false));
 }
 
 /* ===== العرض ===== */
@@ -134,24 +157,36 @@ function shuffled(list){
   const pos = new Map(order.ids.map((id,i)=>[id,i]));
   return [...list].sort((a,b)=>(pos.get(a.id)??0)-(pos.get(b.id)??0));
 }
+let favs = LS.get("favs", []), known = LS.get("known", null);
+const isNew = id => known && !known.includes(id);
 function cardHTML(s){
   const img = s.cover ? `<img loading="lazy" src="${s.cover}" alt="">` : `<div class="ph">📖</div>`;
-  return `<div class="card" data-id="${s.id}">${img}<p>${esc(s.title)}</p></div>`;
+  const f = favs.includes(s.id);
+  return `<div class="card" data-id="${s.id}">${isNew(s.id)?'<span class="new">جديد</span>':''}<button class="heart" data-h="${s.id}">${f?"♥":"♡"}</button>${img}<p>${esc(s.title)}</p></div>`;
+}
+function continueHTML(){
+  const id = LS.get("last", null), s = stories.find(x=>x.id===id); if(!s) return "";
+  const p = Math.round(LS.get("prog_"+id, 0)*100); if(p>=97) return "";
+  return `<div class="cont" data-id="${s.id}"><span>أكمل القراءة</span><b>${esc(s.title)}</b><i>${p}%</i></div>`;
 }
 function render(){
-  const term = $("q").value.trim();
-  let list = curSec ? stories.filter(s=>s.section===curSec) : shuffled(stories);
+  const term = $("q").value.trim(), fav = curSec==="__fav";
+  let list = fav ? stories.filter(s=>favs.includes(s.id)) : curSec ? stories.filter(s=>s.section===curSec) : shuffled(stories);
   if(term) list = list.filter(s => (s.title+" "+s.text).includes(term));
-  const head = curSec ? `<h2>${esc(curSec)}</h2>` : "";
-  $("main").innerHTML = head + (list.length ? `<div class="grid">${list.map(cardHTML).join("")}</div>` : `<div class="empty">لا توجد قصص مطابقة</div>`);
+  const head = curSec ? `<h2>${fav?"المفضلة":esc(curSec)}</h2>` : (term ? "" : continueHTML());
+  $("main").innerHTML = head + (list.length ? `<div class="grid">${list.map(cardHTML).join("")}</div>` : `<div class="empty">${fav?"ما أضفت قصص للمفضلة بعد":"لا توجد قصص مطابقة"}</div>`);
   $("fab").style.display = isDev && !$("reader").classList.contains("on") ? "block" : "none";
 }
-$("main").onclick = e => { const c = e.target.closest(".card"); if(c) openStory(c.dataset.id); };
+function toggleFav(id){ favs = favs.includes(id) ? favs.filter(x=>x!==id) : [...favs,id]; LS.set("favs",favs); render(); updHeart(); }
+$("main").onclick = e => {
+  const h = e.target.closest(".heart"); if(h) return toggleFav(h.dataset.h);
+  const c = e.target.closest(".card,.cont"); if(c) openStory(c.dataset.id);
+};
 $("q").oninput = render;
 
 /* ===== القائمة ===== */
 function buildNav(){
-  $("nav").innerHTML = `<h3>الأقسام</h3><button data-s="">الرئيسية</button>` +
+  $("nav").innerHTML = `<h3>الأقسام</h3><button data-s="">الرئيسية</button><button data-s="__fav">♥ المفضلة</button>` +
     SECTIONS.map(s=>`<button data-s="${s}">${s}</button>`).join("") +
     `<button class="dev" id="devBtn">خيارات المطور</button>`;
 }
@@ -161,7 +196,7 @@ $("drawer").onclick = e => {
   const b = e.target.closest("button"); if(!b) return;
   if(b.id === "devBtn"){ $("drawer").classList.remove("on"); return devLogin(); }
   curSec = b.dataset.s || null; $("q").value = ""; $("drawer").classList.remove("on");
-  $("q").placeholder = curSec ? `ابحث في ${curSec}...` : "ابحث عن قصة..."; render(); scrollTo(0,0);
+  $("q").placeholder = curSec ? `ابحث في ${curSec==="__fav"?"المفضلة":curSec}...` : "ابحث عن قصة..."; render(); scrollTo(0,0);
 };
 
 /* ===== القراءة ===== */
@@ -174,7 +209,7 @@ function renderPage(s){
 }
 function openStory(id){
   const s = stories.find(x=>x.id===id); if(!s) return;
-  curStory = s; $("rTitle").textContent = s.title;
+  curStory = s; $("rTitle").textContent = s.title; updHeart(); LS.set("last", id); markKnown(id);
   $("reader").classList.toggle("night", night);
   renderPage(s); $("rEdit").style.display = isDev ? "" : "none";
   $("reader").classList.add("on"); $("fab").style.display = "none";
@@ -257,6 +292,22 @@ $("eDel").onclick = async () => {
   await db.collection("stories").doc(editing.id).delete(); $("editor").classList.remove("on"); toast("تم الحذف");
 };
 
+let shownNew = false;
+function markKnown(id){ if(known && !known.includes(id)){ known=[...known,id]; LS.set("known",known); } }
+function updHeart(){ if(curStory) $("rFav").textContent = favs.includes(curStory.id) ? "♥" : "♡"; }
+$("rFav").onclick = () => { if(curStory) toggleFav(curStory.id); };
+let py = null;
+const busy = () => $("reader").classList.contains("on") || $("editor").classList.contains("on") || $("login").classList.contains("on");
+document.addEventListener("touchstart", e => { py = (scrollY===0 && !busy()) ? e.touches[0].clientY : null; }, {passive:true});
+document.addEventListener("touchmove", e => { if(py===null) return; const d=e.touches[0].clientY-py; $("ptr").style.height = d>0 ? Math.min(d/2,60)+"px" : "0"; }, {passive:true});
+document.addEventListener("touchend", async () => {
+  if(py===null) return; const h=parseFloat($("ptr").style.height)||0; $("ptr").style.height="0"; py=null;
+  if(h<50) return;
+  if(!window.refreshStories) return toast("التحديث يحتاج ربط Firebase");
+  if(!navigator.onLine) return toast("لا يوجد اتصال بالإنترنت");
+  try{ await window.refreshStories(); toast("تم التحديث"); }catch(e){ toast("تعذر التحديث"); }
+});
+setTimeout(() => { const sp=$("splash"); sp.style.opacity=0; setTimeout(()=>sp.remove(),600); }, 900);
 buildNav(); initData();
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 </script>
