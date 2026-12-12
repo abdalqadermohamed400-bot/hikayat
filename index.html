@@ -76,13 +76,23 @@ h2::before,h2::after{content:" ❖ ";font-size:13px}
 #drawer nav .sub{padding-right:32px;background:#0f2147}
 .card .rd{position:absolute;top:44px;left:6px;z-index:2;background:#1f7a3a;color:#fff;font-size:11px;padding:2px 7px;border-radius:10px}
 .rbar{flex-wrap:wrap}.rbar b{order:10;flex:1 0 100%;text-align:center}.rbar button{padding:4px 8px;font-size:14px}
+#dlp{position:fixed;inset:0;z-index:30;background:#0B1A3Af8;display:none;padding:20px;overflow:auto}#dlp.on{display:block}#dlp h2{margin:0 0 12px}
+.card .nd{position:absolute;top:38px;right:8px;z-index:2;background:#000a;color:#9fb0d6;font-size:12px;padding:2px 6px;border-radius:10px}
+.srtw{text-align:center}.srt{background:none;border:1px solid var(--gold);color:var(--gold);border-radius:14px;padding:3px 14px}
+.tl{margin:12px 20px 12px 12px;padding-right:20px;border-right:2px solid var(--gold)}
+.ti{position:relative;margin:0 0 16px;padding:10px 12px;background:var(--navy2);border:1px solid #8a6d1f;border-radius:8px;cursor:pointer}
+.ti::before{content:"";position:absolute;right:-27px;top:16px;width:12px;height:12px;border-radius:50%;background:var(--gold)}
+.ti i{display:block;color:var(--gold);font-style:normal;font-size:13px}.ti b{font-family:"Amiri",serif;font-size:17px}
+#lb{position:fixed;inset:0;z-index:60;background:#000;display:none;overflow:auto;touch-action:pan-x pan-y pinch-zoom}#lb.on{display:block}
+#lb img{width:100%;min-height:100%;object-fit:contain;display:block}#lb.z img{width:300%;max-width:none;min-height:0}
+#lb button{position:fixed;top:12px;left:12px;z-index:61;width:38px;height:38px;border-radius:50%;border:0;background:#000a;color:var(--gold);font-size:20px}
 </style>
 </head>
 <body>
 <div id="splash"><img src="icon-192.png" alt=""></div>
 <header>
   <input id="q" type="search" placeholder="ابحث عن قصة...">
-  <button class="ib" id="menuBtn" aria-label="الأقسام">☰</button>
+  <button class="ib" id="dlBtn" aria-label="تنزيل">⬇</button><button class="ib" id="menuBtn" aria-label="الأقسام">☰</button>
 </header>
 <div id="ptr">↓ اسحب للتحديث</div>
 <main id="main"></main>
@@ -103,6 +113,9 @@ h2::before,h2::after{content:" ❖ ";font-size:13px}
   <h2 style="margin:0">قصة جديدة</h2>
   <label>القسم</label><select id="eSec"></select>
   <label>العنوان</label><input id="eTitle">
+  <label>السنة (اختياري)</label>
+  <div class="row" style="margin:0"><input id="eYear" type="number" inputmode="numeric" placeholder="مثلاً 632" style="flex:2"><select id="eEra" style="flex:1"><option value="ad">م</option><option value="hj">هـ</option><option value="bc">ق.م</option></select></div>
+  <label>النقاط عند إكمال القصة</label><input id="ePts" type="number" inputmode="numeric" value="10">
   <label>صورة الغلاف</label><input id="eCover" type="file" accept="image/*">
   <label>نص القصة</label><textarea id="eText"></textarea>
   <div class="row"><button class="btn o" id="eImg">+ صورة داخل القصة</button><input id="eImgIn" type="file" accept="image/*" hidden></div>
@@ -114,7 +127,7 @@ h2::before,h2::after{content:" ❖ ";font-size:13px}
   <label>كلمة السر</label><input id="lPass" type="password" autocomplete="current-password">
   <div class="row"><button class="btn" id="lGo">دخول</button><button class="btn o" id="lCancel">إلغاء</button></div>
 </div>
-<div id="devp"></div><input type="file" id="rsIn" accept=".json,application/json" hidden>
+<div id="devp"></div><div id="dlp"></div><div id="lb"><button id="lbX">✕</button><img id="lbImg" alt=""></div><input type="file" id="rsIn" accept=".json,application/json" hidden>
 <div id="toast"></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -146,6 +159,7 @@ function initData(){
   if(!ok){ stories = LS.get("local_stories", SAMPLE); render(); return; }
   firebase.initializeApp(FIREBASE_CONFIG);
   db = firebase.firestore();
+  try{ db.settings({cacheSizeBytes: firebase.firestore.CACHE_SIZE_UNLIMITED || -1}); }catch(e){}
   db.enablePersistence({synchronizeTabs:true}).catch(()=>{});
   auth = firebase.auth();
   auth.onAuthStateChanged(u => { isDev = !!u; render(); });
@@ -154,6 +168,7 @@ function initData(){
   render();
   const apply = (snap, fromCache) => {
     stories = snap.docs.map(d => ({id:d.id, ...d.data()}));
+    if(!fromCache) serverLoaded = true;
     try{ LS.set("cache", stories.map(x=>({...x, images:[], cover:x.cover||""}))) }catch(e){}
     if(!known && stories.length && !fromCache){ known = stories.map(x=>x.id); LS.set("known", known); }
     const n = stories.filter(x=>isNew(x.id)).length;
@@ -173,11 +188,16 @@ function shuffled(list){
 }
 let favs = LS.get("favs", []), known = LS.get("known", null), done = LS.get("done", []);
 const unreadFirst = a => [...a.filter(x=>!done.includes(x.id)), ...a.filter(x=>done.includes(x.id))];
+let dlv = LS.get("dlv", {}), sortMode = LS.get("sort", "alpha");
+const ver = x => (x.updated && x.updated.seconds) ? x.updated.seconds : 0;
+const isDl = x => x.text !== undefined || dlv[x.id] === ver(x);
+const norm = t => (t||"").replace(/^ال/,"").replace(/[\u064B-\u0652\u0640]/g,"").trim();
+const sortList = l => [...l].sort(sortMode==="alpha" ? (a,b)=>norm(a.title).localeCompare(norm(b.title),"ar") : (a,b)=>ver(b)-ver(a));
 const isNew = id => known && !known.includes(id);
 function cardHTML(s){
-  const img = s.cover ? `<img loading="lazy" src="${s.cover}" alt="">` : `<div class="ph">📖</div>`;
+  const cv = s.thumb || s.cover, img = cv ? `<img loading="lazy" src="${cv}" alt="">` : `<div class="ph">📖</div>`;
   const f = favs.includes(s.id);
-  return `<div class="card" data-id="${s.id}">${isNew(s.id)?'<span class="new">جديد</span>':''}${done.includes(s.id)?'<span class="rd">✓ مقروء</span>':''}<button class="heart" data-h="${s.id}">${f?"♥":"♡"}</button>${img}<p>${esc(s.title)}</p></div>`;
+  return `<div class="card" data-id="${s.id}">${isNew(s.id)?'<span class="new">جديد</span>':''}${done.includes(s.id)?'<span class="rd">✓ مقروء</span>':''}${isDl(s)?'':'<span class="nd">☁</span>'}<button class="heart" data-h="${s.id}">${f?"♥":"♡"}</button>${img}<p>${esc(s.title)}</p></div>`;
 }
 function continueHTML(){
   const id = LS.get("last", null), s = stories.find(x=>x.id===id); if(!s) return "";
@@ -185,23 +205,34 @@ function continueHTML(){
   return `<div class="cont" data-id="${s.id}"><span>أكمل القراءة</span><b>${esc(s.title)}</b><i>${p}%</i></div>`;
 }
 function render(){
+  $("fab").style.display = isDev && !$("reader").classList.contains("on") ? "block" : "none";
+  if(curSec==="__tl") return renderTL();
   const term = $("q").value.trim(), fav = curSec==="__fav";
   let list = fav ? stories.filter(s=>favs.includes(s.id)) : curSec ? stories.filter(s=>s.section===curSec) : unreadFirst(shuffled(stories));
-  if(term) list = list.filter(s => (s.title+" "+s.text).includes(term));
-  const head = curSec ? `<h2>${fav?"المفضلة":esc(curSec)}</h2>` : (term ? "" : continueHTML());
+  if(term) list = list.filter(s => (s.title+" "+(s.sn||s.text||"")).includes(term));
+  if(curSec) list = sortList(list);
+  const head = curSec ? `<h2>${fav?"المفضلة":esc(curSec)}</h2><div class="srtw"><button class="srt">${sortMode==="alpha"?"أ-ي":"الأحدث"} ⇄</button></div>` : (term ? "" : continueHTML());
   $("main").innerHTML = head + (list.length ? `<div class="grid">${list.map(cardHTML).join("")}</div>` : `<div class="empty">${fav?"ما أضفت قصص للمفضلة بعد":"لا توجد قصص مطابقة"}</div>`);
-  $("fab").style.display = isDev && !$("reader").classList.contains("on") ? "block" : "none";
+}
+const gy = x => x.era==="bc" ? -x.year : x.era==="hj" ? Math.round(x.year*0.970229+621.5744) : x.year;
+const eraL = {ad:"م", hj:"هـ", bc:"ق.م"};
+function renderTL(){
+  const term = $("q").value.trim();
+  const l = stories.filter(x=>x.year && (!term || (x.title+" "+(x.sn||"")).includes(term))).sort((a,b)=>gy(a)-gy(b));
+  const n = stories.filter(x=>!x.year).length;
+  $("main").innerHTML = `<h2>الخط الزمني</h2>` + (l.length ? `<div class="tl">${l.map(x=>`<div class="ti" data-id="${x.id}"><i>${x.year} ${eraL[x.era||"ad"]}</i><b>${esc(x.title)}</b></div>`).join("")}</div>` : `<div class="empty">ما في قصص لها سنة بعد</div>`) + (n ? `<div class="empty">${n} قصة بدون سنة ما تظهر هنا</div>` : "");
 }
 function toggleFav(id){ favs = favs.includes(id) ? favs.filter(x=>x!==id) : [...favs,id]; LS.set("favs",favs); render(); updHeart(); }
 $("main").onclick = e => {
+  if(e.target.closest(".srt")){ sortMode = sortMode==="alpha" ? "new" : "alpha"; LS.set("sort",sortMode); return render(); }
   const h = e.target.closest(".heart"); if(h) return toggleFav(h.dataset.h);
-  const c = e.target.closest(".card,.cont"); if(c) openStory(c.dataset.id);
+  const c = e.target.closest(".card,.cont,.ti"); if(c) openStory(c.dataset.id);
 };
 $("q").oninput = render;
 
 /* ===== القائمة ===== */
 function buildNav(){
-  let h = `<h3>الأقسام</h3><button data-s="">الرئيسية</button><button data-s="__fav">♥ المفضلة</button>`;
+  let h = `<h3>الأقسام</h3><button data-s="">الرئيسية</button><button data-s="__fav">♥ المفضلة</button><button data-s="__tl">⏳ الخط الزمني</button>`;
   groups().forEach((g,k)=>{
     if(!g.i.length){ h += `<button data-s="${g.n}">${g.n}</button>`; return; }
     const o = openG===k;
@@ -216,7 +247,7 @@ $("drawer").onclick = e => {
   if(b.dataset.g!==undefined){ openG = openG===+b.dataset.g ? null : +b.dataset.g; return buildNav(); }
   if(b.id === "devBtn"){ $("drawer").classList.remove("on"); return devLogin(); }
   curSec = b.dataset.s || null; $("q").value = ""; $("drawer").classList.remove("on");
-  $("q").placeholder = curSec ? `ابحث في ${curSec==="__fav"?"المفضلة":curSec}...` : "ابحث عن قصة..."; render(); scrollTo(0,0);
+  $("q").placeholder = curSec ? `ابحث في ${curSec==="__fav"?"المفضلة":curSec==="__tl"?"الخط الزمني":curSec}...` : "ابحث عن قصة..."; render(); scrollTo(0,0);
 };
 
 /* ===== القراءة ===== */
@@ -227,8 +258,13 @@ function renderPage(s){
   $("page").innerHTML = (s.cover?`<img class="cover" src="${s.cover}" alt="">`:"") + `<h1>${esc(s.title)}</h1>` + body;
   $("page").style.fontSize = fs+"px";
 }
-function openStory(id){
-  const s = stories.find(x=>x.id===id); if(!s) return;
+async function openStory(id){
+  const m = stories.find(x=>x.id===id); if(!m) return;
+  let s = m;
+  if(m.text === undefined){
+    if(!isDl(m)) toast("جاري فتح القصة...");
+    try{ s = {...m, ...(await getBody(m))}; }catch(e){ return toast("هذي القصة ما نزلت، تحتاج اتصال بالإنترنت"); }
+  }
   curStory = s; $("rTitle").textContent = s.title; updHeart(); LS.set("last", id); markKnown(id); autoFlag = LS.get("prog_"+id,0) >= 0.97; updDone(); ttsStop();
   $("reader").classList.toggle("night", night);
   renderPage(s); $("rEdit").style.display = isDev ? "" : "none";
@@ -239,7 +275,7 @@ function openStory(id){
 }
 function closeReader(){ ttsStop(); $("reader").classList.remove("on"); render(); }
 $("rBack").onclick = () => history.back();
-window.onpopstate = () => { if($("reader").classList.contains("on")) closeReader(); };
+window.onpopstate = () => { if($("lb").classList.contains("on")){ $("lb").classList.remove("on","z"); return; } if($("reader").classList.contains("on")) closeReader(); };
 $("reader").addEventListener("scroll", () => {
   if(!curStory) return; const r=$("reader"), m=r.scrollHeight-r.clientHeight;
   if(m>0){ const p=r.scrollTop/m; LS.set("prog_"+curStory.id,p); if(p>=0.97 && !autoFlag && !done.includes(curStory.id)){ autoFlag=true; setDone(curStory.id,true); toast("تم تعليم القصة كمقروءة ✓"); } }
@@ -275,7 +311,7 @@ function compress(file, max, q){
 function openEditor(s){
   editing = s || null; draftId = null;
   $("eSec").innerHTML = allSecs().map(x=>`<option ${s&&s.section===x?"selected":""}>${x}</option>`).join("");
-  $("eTitle").value = s ? s.title : ""; $("eText").value = s ? s.text : "";
+  $("eTitle").value = s ? s.title : ""; $("eText").value = s ? s.text : ""; $("eYear").value = s && s.year ? s.year : ""; $("eEra").value = (s && s.era) || "ad"; $("ePts").value = s && s.points != null ? s.points : 10;
   eImgs = s ? [...(s.images||[])] : []; eCoverData = s ? (s.cover||"") : ""; $("eCover").value = "";
   $("eDel").style.display = s ? "" : "none"; $("editor").classList.add("on");
 }
@@ -300,8 +336,8 @@ $("ePub").onclick = async () => {
   }
   if(!navigator.onLine) return toast("النشر يحتاج اتصال بالإنترنت");
   try{
-    data.updated = firebase.firestore.FieldValue.serverTimestamp();
-    if(editing) await db.collection("stories").doc(editing.id).set(data, {merge:true}); else await db.collection("stories").add(data);
+    if(JSON.stringify({text,images:eImgs,cover:eCoverData}).length > 900000) return toast("حجم القصة كبير، قلّل عدد الصور");
+    await writeStory(editing ? editing.id : db.collection("stories").doc().id, {...data, points:+$("ePts").value||0, year:+$("eYear").value||null, era:$("eEra").value});
     $("editor").classList.remove("on"); toast("تم النشر"); if(draftId){ kv("del",draftId); draftId=null; }
   }catch(e){ toast("فشل النشر: "+(e.code||"خطأ")); }
 };
@@ -309,7 +345,7 @@ $("eDel").onclick = async () => {
   if(!editing || !confirm("حذف هذي القصة؟")) return;
   if(!db){ stories=stories.filter(x=>x.id!==editing.id); LS.set("local_stories",stories); $("editor").classList.remove("on"); return render(); }
   if(!navigator.onLine) return toast("الحذف يحتاج اتصال");
-  await db.collection("stories").doc(editing.id).delete(); $("editor").classList.remove("on"); toast("تم الحذف");
+  { const b=db.batch(); b.delete(db.collection("stories").doc(editing.id)); b.delete(db.collection("bodies").doc(editing.id)); await b.commit(); } $("editor").classList.remove("on"); toast("تم الحذف");
 };
 
 let autoFlag = false, draftId = null, curDrafts = [];
@@ -332,16 +368,20 @@ $("rSpeak").onclick = () => {
 $("rRate").onclick = () => { const r=[1,1.25,0.8]; tts.rate=r[(r.indexOf(tts.rate)+1)%3]; $("rRate").textContent=tts.rate+"×"; };
 const kv = (m,k,v) => new Promise(r => { const q=indexedDB.open("hk",1); q.onupgradeneeded=()=>q.result.createObjectStore("d",{keyPath:"id"}); q.onerror=()=>r(null); q.onsuccess=()=>{ const st=q.result.transaction("d",m==="all"?"readonly":"readwrite").objectStore("d"); const x = m==="all"?st.getAll():m==="put"?st.put(v):st.delete(k); x.onsuccess=()=>r(x.result===undefined?true:x.result); x.onerror=()=>r(null); }; });
 $("eDraft").onclick = async () => {
-  const d = {id:draftId||("d"+Date.now()), section:$("eSec").value, title:$("eTitle").value, text:$("eText").value, cover:eCoverData, images:eImgs, editingId:editing?editing.id:null, saved:Date.now()};
+  const d = {id:draftId||("d"+Date.now()), section:$("eSec").value, title:$("eTitle").value, text:$("eText").value, cover:eCoverData, images:eImgs, editingId:editing?editing.id:null, year:$("eYear").value, era:$("eEra").value, points:$("ePts").value, saved:Date.now()};
   draftId = d.id; toast((await kv("put",null,d))===null ? "تعذر حفظ المسودة" : "انحفظت المسودة");
 };
-function openDraft(d){ openEditor(d.editingId ? stories.find(x=>x.id===d.editingId)||null : null); $("eSec").value=d.section; $("eTitle").value=d.title; $("eText").value=d.text; eImgs=d.images||[]; eCoverData=d.cover||""; draftId=d.id; }
+function openDraft(d){ openEditor(d.editingId ? stories.find(x=>x.id===d.editingId)||null : null); $("eSec").value=d.section; $("eTitle").value=d.title; $("eText").value=d.text; eImgs=d.images||[]; eCoverData=d.cover||""; draftId=d.id; $("eYear").value=d.year||""; $("eEra").value=d.era||"ad"; $("ePts").value=d.points??10; }
 function dp(html, sub){ const d=$("devp"); d.innerHTML = `<h2>خيارات المطور</h2>${html}<div class="row"><button class="btn o" data-a="${sub?"menu":"close"}">رجوع</button></div>`; d.classList.add("on"); }
-function devPanel(){ dp(`<div class="col"><button class="btn" data-a="new">✎ قصة جديدة</button><button class="btn" data-a="drafts">📝 المسودات</button><button class="btn" data-a="secs">☰ إدارة الأقسام</button><button class="btn" data-a="bk">⬇ نسخة احتياطية</button><button class="btn" data-a="rs">⬆ استرجاع نسخة</button><button class="btn d" data-a="out">تسجيل الخروج</button></div>`); }
+function devPanel(){ dp(`<div class="col"><button class="btn" data-a="new">✎ قصة جديدة</button><button class="btn" data-a="drafts">📝 المسودات</button><button class="btn" data-a="secs">☰ إدارة الأقسام</button><button class="btn" data-a="mig">🔄 تحويل القصص القديمة</button><button class="btn" data-a="bk">⬇ نسخة احتياطية</button><button class="btn" data-a="rs">⬆ استرجاع نسخة</button><button class="btn d" data-a="out">تسجيل الخروج</button></div>`); }
 async function showDrafts(){ curDrafts = (await kv("all")) || []; dp(curDrafts.length ? curDrafts.map(x=>`<div class="dr"><b>${esc(x.title||"بدون عنوان")}</b><small>${new Date(x.saved).toLocaleDateString("ar")}</small><button class="btn o" data-o="${x.id}">فتح</button><button class="btn d" data-x="${x.id}">حذف</button></div>`).join("") : `<p>ما عندك مسودات</p>`, true); }
-function backup(){
+async function backup(){
   if(!navigator.onLine) return toast("خذ النسخة وإنت متصل بالإنترنت");
-  const data = {v:1, date:new Date().toISOString(), sections:secText, stories:stories.map(({updated,...x})=>x)};
+  if(!serverLoaded) return toast("انتظر لين تتحمل القصص");
+  toast("جاري تجهيز النسخة...");
+  const out = [];
+  for(const x of stories){ const {updated,...m}=x; if(m.text === undefined){ try{ Object.assign(m, await getBody(x)); }catch(e){ return toast("تعذر قراءة: "+x.title); } } delete m.thumb; out.push(m); }
+  const data = {v:2, date:new Date().toISOString(), sections:secText, stories:out};
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));
   a.download = "hikayat-backup-"+new Date().toISOString().slice(0,10)+".json"; document.body.appendChild(a); a.click(); a.remove(); toast("تم تنزيل النسخة");
 }
@@ -350,7 +390,7 @@ $("rsIn").onchange = async e => {
   try{
     const d = JSON.parse(await f.text());
     if(!d.stories || !confirm("استرجاع "+d.stories.length+" قصة؟ القصص بنفس المعرّف تنكتب فوقها.")) return;
-    for(const st of d.stories){ const {id,...x}=st; await db.collection("stories").doc(id).set({...x, updated:firebase.firestore.FieldValue.serverTimestamp()}); }
+    for(const st of d.stories){ await writeStory(st.id, st); }
     if(d.sections) await db.collection("config").doc("sections").set({text:d.sections});
     toast("تم الاسترجاع");
   }catch(err){ toast("فشل الاسترجاع"); }
@@ -370,10 +410,56 @@ $("devp").onclick = async e => {
     if(!db || !navigator.onLine) return toast("الحفظ يحتاج اتصال");
     try{ await db.collection("config").doc("sections").set({text}); secText=text; localStorage.setItem("secs",JSON.stringify(text)); buildNav(); toast("تم حفظ الأقسام"); }catch(err){ toast("فشل الحفظ (راجع قواعد Firestore)"); }
   }
+  else if(a==="mig") migrate();
   else if(a==="bk") backup();
   else if(a==="rs") $("rsIn").click();
   else if(a==="out"){ d.classList.remove("on"); auth.signOut(); toast("تم تسجيل الخروج"); }
 };
+let serverLoaded = false, dlBusy = false;
+const thumbOf = src => new Promise(r => { const im=new Image(); im.onload=()=>{ const k=Math.min(1,320/Math.max(im.width,im.height)), c=document.createElement("canvas"); c.width=im.width*k; c.height=im.height*k; c.getContext("2d").drawImage(im,0,0,c.width,c.height); r(c.toDataURL("image/jpeg",.6)); }; im.onerror=()=>r(""); im.src=src; });
+async function writeStory(id, st){
+  const text=st.text||"", images=st.images||[], cover=st.cover||"";
+  const thumb = cover ? await thumbOf(cover) : "";
+  const meta = {section:st.section, title:st.title, thumb, points:st.points??10, year:st.year||null, era:st.era||"ad", wc:text.split(/\s+/).length, sn:text.slice(0,300), size:JSON.stringify({text,images,cover}).length, split:true, updated:firebase.firestore.FieldValue.serverTimestamp()};
+  const b = db.batch(); b.set(db.collection("stories").doc(id), meta); b.set(db.collection("bodies").doc(id), {text,images,cover}); await b.commit();
+}
+async function getBody(m){
+  if(m.text !== undefined) return {text:m.text, images:m.images||[], cover:m.cover||""};
+  const ref = db.collection("bodies").doc(m.id), v = ver(m);
+  if(dlv[m.id] === v){ try{ const c = await ref.get({source:"cache"}); if(c.exists) return c.data(); }catch(e){} }
+  try{ const d = await ref.get({source:"server"}); if(!d.exists) throw new Error("none"); dlv[m.id]=v; LS.set("dlv",dlv); return d.data(); }
+  catch(e){ const c = await ref.get({source:"cache"}); if(c.exists) return c.data(); throw e; }
+}
+async function migrate(){
+  if(!db || !navigator.onLine) return toast("التحويل يحتاج اتصال");
+  if(!serverLoaded) return toast("انتظر لين تتحمل القصص من الإنترنت");
+  const old = stories.filter(x=>x.text !== undefined);
+  if(!old.length) return toast("كل القصص محوّلة");
+  if(!confirm("تحويل "+old.length+" قصة؟ خذ نسخة احتياطية أول.")) return;
+  let n = 0;
+  for(const st of old){ try{ await writeStory(st.id, st); n++; toast("تم تحويل "+n+"/"+old.length); }catch(e){ return toast("فشل التحويل (راجع قواعد Firestore)"); } }
+  toast("تم تحويل "+n+" قصة");
+}
+function showDl(){
+  const d = $("dlp"), mb = n => (n/1048576).toFixed(1)+" م.ب";
+  const names = [...new Set([...allSecs(), ...stories.map(x=>x.section)])];
+  const all = stories.filter(x=>!isDl(x));
+  const rows = names.map(n=>{ const l=stories.filter(x=>x.section===n); if(!l.length) return ""; const need=l.filter(x=>!isDl(x)), sz=need.reduce((a,x)=>a+(x.size||0),0);
+    return `<div class="dr"><b>${esc(n)}</b><small>${l.length} قصة</small>${need.length ? `<button class="btn" data-d="${esc(n)}">⬇ ${mb(sz)}</button>` : "<span>✓</span>"}</div>`; }).join("");
+  d.innerHTML = `<h2>التنزيل للقراءة بدون نت</h2><p class="prog" style="color:#9fb0d6">${all.length ? "قصص لم تنزل: "+all.length+" ("+mb(all.reduce((a,x)=>a+(x.size||0),0))+")" : "كل القصص منزّلة ✓"}</p>` + (all.length ? `<div class="row"><button class="btn" data-d="*">⬇ تنزيل الكل</button></div>` : "") + rows + `<div class="row"><button class="btn o" data-d="x">إغلاق</button></div>`;
+  d.classList.add("on");
+}
+async function dlRun(name){
+  if(dlBusy) return; if(!db || !navigator.onLine) return toast("التنزيل يحتاج اتصال بالإنترنت");
+  const list = stories.filter(x=>(name==="*" || x.section===name) && !isDl(x)); dlBusy = true; let n = 0;
+  for(const x of list){ try{ await getBody(x); n++; const p=$("dlp").querySelector(".prog"); if(p) p.textContent="جاري التنزيل "+n+"/"+list.length; }catch(e){ toast("انقطع التنزيل"); break; } }
+  dlBusy = false; showDl(); toast(n+" قصة نزلت");
+}
+$("dlBtn").onclick = showDl;
+$("dlp").onclick = e => { const b=e.target.closest("[data-d]"); if(!b) return; if(b.dataset.d==="x") return $("dlp").classList.remove("on"); dlRun(b.dataset.d); };
+$("page").addEventListener("click", e => { const im=e.target.closest("img"); if(!im) return; $("lbImg").src=im.src; $("lb").classList.remove("z"); $("lb").classList.add("on"); history.pushState({lb:1},""); });
+$("lbImg").onclick = () => $("lb").classList.toggle("z");
+$("lbX").onclick = () => history.back();
 let shownNew = false;
 function markKnown(id){ if(known && !known.includes(id)){ known=[...known,id]; LS.set("known",known); } }
 function updHeart(){ if(curStory) $("rFav").textContent = favs.includes(curStory.id) ? "♥" : "♡"; }

@@ -1,4 +1,4 @@
-const V="hikayat-v4";
+const V="hikayat-v5";
 const CORE=["./","./index.html","./manifest.json","./icon-192.png","./icon-512.png",
 "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js",
 "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js",
