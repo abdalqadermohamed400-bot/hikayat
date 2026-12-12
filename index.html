@@ -86,13 +86,22 @@ h2::before,h2::after{content:" ❖ ";font-size:13px}
 #lb{position:fixed;inset:0;z-index:60;background:#000;display:none;overflow:auto;touch-action:pan-x pan-y pinch-zoom}#lb.on{display:block}
 #lb img{width:100%;min-height:100%;object-fit:contain;display:block}#lb.z img{width:300%;max-width:none;min-height:0}
 #lb button{position:fixed;top:12px;left:12px;z-index:61;width:38px;height:38px;border-radius:50%;border:0;background:#000a;color:var(--gold);font-size:20px}
+html{overflow-x:hidden}header input{min-width:0}.ib{flex:none}
+.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card{min-width:0}.card p{overflow-wrap:anywhere}.cont b{min-width:0}img{max-width:100%}
+#drawer nav .gr{display:flex}#drawer nav .gr button:first-child{flex:1}#drawer nav .ar{width:52px;text-align:center;padding:14px 0;border-right:1px solid #1c2f5c}
+#prof{position:fixed;inset:0;z-index:30;background:#0B1A3Af8;display:none;padding:20px;overflow:auto}#prof.on{display:block}#prof h2{margin:0 0 12px}
+#prof input{width:100%;padding:10px;border-radius:8px;border:1px solid var(--gold);background:var(--navy2);color:#fff;font:inherit}
+.lv{color:var(--gold);font-size:18px;margin:10px 0 4px}.bar{height:8px;border-radius:4px;background:#1c3266;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:var(--gold)}
+.pr{margin:12px 0}.pr small{float:left;color:#9fb0d6}#prof h3{color:var(--gold);margin:18px 0 4px}
+.chip{display:inline-block;margin:4px;padding:6px 12px;border:1px solid var(--gold);border-radius:16px;background:none;color:var(--gold)}.chip.on{background:var(--gold);color:var(--navy)}.chip.lk{opacity:.45}
 </style>
 </head>
 <body>
 <div id="splash"><img src="icon-192.png" alt=""></div>
 <header>
+  <button class="ib" id="menuBtn" aria-label="الأقسام">☰</button>
   <input id="q" type="search" placeholder="ابحث عن قصة...">
-  <button class="ib" id="dlBtn" aria-label="تنزيل">⬇</button><button class="ib" id="menuBtn" aria-label="الأقسام">☰</button>
+  <button class="ib" id="dlBtn" aria-label="تنزيل">⬇</button><button class="ib" id="crownBtn" aria-label="ملفي">👑</button>
 </header>
 <div id="ptr">↓ اسحب للتحديث</div>
 <main id="main"></main>
@@ -127,7 +136,7 @@ h2::before,h2::after{content:" ❖ ";font-size:13px}
   <label>كلمة السر</label><input id="lPass" type="password" autocomplete="current-password">
   <div class="row"><button class="btn" id="lGo">دخول</button><button class="btn o" id="lCancel">إلغاء</button></div>
 </div>
-<div id="devp"></div><div id="dlp"></div><div id="lb"><button id="lbX">✕</button><img id="lbImg" alt=""></div><input type="file" id="rsIn" accept=".json,application/json" hidden>
+<div id="devp"></div><div id="dlp"></div><div id="prof"></div><div id="lb"><button id="lbX">✕</button><img id="lbImg" alt=""></div><input type="file" id="rsIn" accept=".json,application/json" hidden>
 <div id="toast"></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -138,8 +147,15 @@ h2::before,h2::after{content:" ❖ ";font-size:13px}
 const FIREBASE_CONFIG = { apiKey:"AIzaSyBDDmVVrwrWjB2BjA9KRa4AHJTpzEPJ6es", authDomain:"hikayat-cba1a.firebaseapp.com", projectId:"hikayat-cba1a", storageBucket:"hikayat-cba1a.firebasestorage.app", messagingSenderId:"447881627266", appId:"1:447881627266:web:e6f9a2c8983d9aee22969b" };
 const DEF_SECS = "التاريخ: الدول، القبائل، المدن، القادة، المعارك، أشخاص من التاريخ\nالأنبياء\nروايات";
 let secText = JSON.parse(localStorage.getItem("secs")||"null")||DEF_SECS, openG = null;
-const groups = () => secText.split("\n").map(l=>l.trim()).filter(Boolean).map(l=>{ const [n,r]=l.split(/[:：]/); return {n:n.trim(), i:(r||"").split(/[،,]/).map(x=>x.trim()).filter(Boolean)}; });
-const allSecs = () => groups().flatMap(g=>g.i.length?g.i:[g.n]);
+const parseTree = t => { const root={n:"",c:[]}; t.split("\n").map(l=>l.trim()).filter(Boolean).forEach(l=>{ const parts=l.split(/[:：]/).map(x=>x.trim()).filter(Boolean), last=parts.pop(); let node=root; parts.forEach(p=>{ let c=node.c.find(x=>x.n===p); if(!c){ c={n:p,c:[]}; node.c.push(c); } node=c; }); (last||"").split(/[،,]/).map(x=>x.trim()).filter(Boolean).forEach(x=>{ if(!node.c.find(y=>y.n===x)) node.c.push({n:x,c:[]}); }); }); return root; };
+let _tt = "", _tr = null;
+const tree = () => { if(_tt!==secText){ _tt=secText; _tr=parseTree(secText); } return _tr; };
+const openSet = new Set();
+const flat = (nodes, d=0, out=[]) => { nodes.forEach(n=>{ out.push({n:n.n, d}); flat(n.c, d+1, out); }); return out; };
+const findNode = (nodes, name) => { for(const n of nodes){ if(n.n===name) return n; const r=findNode(n.c,name); if(r) return r; } return null; };
+const secSet = name => { const set=new Set([name]); const walk=(nodes,inside)=>nodes.forEach(n=>{ const hit=inside||n.n===name; if(hit) set.add(n.n); walk(n.c,hit); }); walk(tree().c,false); return set; };
+const allSecs = () => flat(tree().c).map(x=>x.n);
+const secOpts = cur => { const o=flat(tree().c).map(x=>[x.n, "\u00A0\u00A0".repeat(x.d)+(x.d?"› ":"")+x.n]); if(cur && !o.some(x=>x[0]===cur)) o.push([cur,cur]); return o; };
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s||"").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -163,6 +179,7 @@ function initData(){
   db.enablePersistence({synchronizeTabs:true}).catch(()=>{});
   auth = firebase.auth();
   auth.onAuthStateChanged(u => { isDev = !!u; render(); });
+  db.collection("config").doc("profile").onSnapshot(d => { if(d.exists && d.data().text){ profText = d.data().text; localStorage.setItem("profcfg", JSON.stringify(profText)); } }, ()=>{});
   db.collection("config").doc("sections").onSnapshot(d => { if(d.exists && d.data().text){ secText = d.data().text; localStorage.setItem("secs", JSON.stringify(secText)); buildNav(); } }, ()=>{});
   stories = LS.get("cache", []);
   render();
@@ -208,7 +225,7 @@ function render(){
   $("fab").style.display = isDev && !$("reader").classList.contains("on") ? "block" : "none";
   if(curSec==="__tl") return renderTL();
   const term = $("q").value.trim(), fav = curSec==="__fav";
-  let list = fav ? stories.filter(s=>favs.includes(s.id)) : curSec ? stories.filter(s=>s.section===curSec) : unreadFirst(shuffled(stories));
+  let list = fav ? stories.filter(s=>favs.includes(s.id)) : curSec ? stories.filter(s=>secSet(curSec).has(s.section)) : unreadFirst(shuffled(stories));
   if(term) list = list.filter(s => (s.title+" "+(s.sn||s.text||"")).includes(term));
   if(curSec) list = sortList(list);
   const head = curSec ? `<h2>${fav?"المفضلة":esc(curSec)}</h2><div class="srtw"><button class="srt">${sortMode==="alpha"?"أ-ي":"الأحدث"} ⇄</button></div>` : (term ? "" : continueHTML());
@@ -222,7 +239,7 @@ function renderTL(){
   const n = stories.filter(x=>!x.year).length;
   $("main").innerHTML = `<h2>الخط الزمني</h2>` + (l.length ? `<div class="tl">${l.map(x=>`<div class="ti" data-id="${x.id}"><i>${x.year} ${eraL[x.era||"ad"]}</i><b>${esc(x.title)}</b></div>`).join("")}</div>` : `<div class="empty">ما في قصص لها سنة بعد</div>`) + (n ? `<div class="empty">${n} قصة بدون سنة ما تظهر هنا</div>` : "");
 }
-function toggleFav(id){ favs = favs.includes(id) ? favs.filter(x=>x!==id) : [...favs,id]; LS.set("favs",favs); render(); updHeart(); }
+function toggleFav(id){ favs = favs.includes(id) ? favs.filter(x=>x!==id) : [...favs,id]; LS.set("favs",favs); render(); updHeart(); checkCh(); }
 $("main").onclick = e => {
   if(e.target.closest(".srt")){ sortMode = sortMode==="alpha" ? "new" : "alpha"; LS.set("sort",sortMode); return render(); }
   const h = e.target.closest(".heart"); if(h) return toggleFav(h.dataset.h);
@@ -231,20 +248,20 @@ $("main").onclick = e => {
 $("q").oninput = render;
 
 /* ===== القائمة ===== */
+function navNodes(nodes, d){ return nodes.map(n=>{
+  const pad = `style="padding-right:${16+d*18}px"`;
+  if(!n.c.length) return `<button ${pad} data-s="${esc(n.n)}">${esc(n.n)}</button>`;
+  const o = openSet.has(n.n);
+  return `<div class="gr"><button ${pad} data-s="${esc(n.n)}">${esc(n.n)}</button><button class="ar" data-g="${esc(n.n)}">${o?"▾":"◂"}</button></div>` + (o ? navNodes(n.c, d+1) : "");
+}).join(""); }
 function buildNav(){
-  let h = `<h3>الأقسام</h3><button data-s="">الرئيسية</button><button data-s="__fav">♥ المفضلة</button><button data-s="__tl">⏳ الخط الزمني</button>`;
-  groups().forEach((g,k)=>{
-    if(!g.i.length){ h += `<button data-s="${g.n}">${g.n}</button>`; return; }
-    const o = openG===k;
-    h += `<button class="gh" data-g="${k}">${g.n}<span>${o?"▾":"◂"}</span></button>` + (o ? g.i.map(x=>`<button class="sub" data-s="${x}">${x}</button>`).join("") : "");
-  });
-  $("nav").innerHTML = h + `<button class="dev" id="devBtn">خيارات المطور</button>`;
+  $("nav").innerHTML = `<h3>الأقسام</h3><button data-s="">الرئيسية</button><button data-s="__fav">♥ المفضلة</button><button data-s="__tl">⏳ الخط الزمني</button>` + navNodes(tree().c, 0) + `<button class="dev" id="devBtn">خيارات المطور</button>`;
 }
 $("menuBtn").onclick = () => $("drawer").classList.add("on");
 $("drawer").onclick = e => {
   if(e.target.classList.contains("bg")) return $("drawer").classList.remove("on");
   const b = e.target.closest("button"); if(!b) return;
-  if(b.dataset.g!==undefined){ openG = openG===+b.dataset.g ? null : +b.dataset.g; return buildNav(); }
+  if(b.dataset.g!==undefined){ const g=b.dataset.g; if(openSet.has(g)) openSet.delete(g); else openSet.add(g); return buildNav(); }
   if(b.id === "devBtn"){ $("drawer").classList.remove("on"); return devLogin(); }
   curSec = b.dataset.s || null; $("q").value = ""; $("drawer").classList.remove("on");
   $("q").placeholder = curSec ? `ابحث في ${curSec==="__fav"?"المفضلة":curSec==="__tl"?"الخط الزمني":curSec}...` : "ابحث عن قصة..."; render(); scrollTo(0,0);
@@ -265,15 +282,16 @@ async function openStory(id){
     if(!isDl(m)) toast("جاري فتح القصة...");
     try{ s = {...m, ...(await getBody(m))}; }catch(e){ return toast("هذي القصة ما نزلت، تحتاج اتصال بالإنترنت"); }
   }
-  curStory = s; $("rTitle").textContent = s.title; updHeart(); LS.set("last", id); markKnown(id); autoFlag = LS.get("prog_"+id,0) >= 0.97; updDone(); ttsStop();
+  curStory = s; $("rTitle").textContent = s.title; updHeart(); LS.set("last", id); markKnown(id); autoFlag = LS.get("prog_"+id,0) >= 0.97; updDone(); ttsStop(); touchDay();
   $("reader").classList.toggle("night", night);
   renderPage(s); $("rEdit").style.display = isDev ? "" : "none";
   $("reader").classList.add("on"); $("fab").style.display = "none";
   history.pushState({r:1}, "");
   const p = LS.get("prog_"+id, 0);
   requestAnimationFrame(()=>{ const r=$("reader"); r.scrollTop = p*(r.scrollHeight-r.clientHeight); });
+  setTimeout(()=>{ const r=$("reader"); if(curStory && curStory.id===id && r.scrollHeight<=r.clientHeight+5) LS.set("prog_"+id,1); },500);
 }
-function closeReader(){ ttsStop(); $("reader").classList.remove("on"); render(); }
+function closeReader(){ LS.set("rt",rt); ttsStop(); $("reader").classList.remove("on"); render(); }
 $("rBack").onclick = () => history.back();
 window.onpopstate = () => { if($("lb").classList.contains("on")){ $("lb").classList.remove("on","z"); return; } if($("reader").classList.contains("on")) closeReader(); };
 $("reader").addEventListener("scroll", () => {
@@ -310,7 +328,7 @@ function compress(file, max, q){
 }
 function openEditor(s){
   editing = s || null; draftId = null;
-  $("eSec").innerHTML = allSecs().map(x=>`<option ${s&&s.section===x?"selected":""}>${x}</option>`).join("");
+  $("eSec").innerHTML = secOpts(s && s.section).map(([v,l])=>`<option value="${esc(v)}" ${s&&s.section===v?"selected":""}>${esc(l)}</option>`).join("");
   $("eTitle").value = s ? s.title : ""; $("eText").value = s ? s.text : ""; $("eYear").value = s && s.year ? s.year : ""; $("eEra").value = (s && s.era) || "ad"; $("ePts").value = s && s.points != null ? s.points : 10;
   eImgs = s ? [...(s.images||[])] : []; eCoverData = s ? (s.cover||"") : ""; $("eCover").value = "";
   $("eDel").style.display = s ? "" : "none"; $("editor").classList.add("on");
@@ -350,7 +368,7 @@ $("eDel").onclick = async () => {
 
 let autoFlag = false, draftId = null, curDrafts = [];
 const tts = {q:[], i:0, on:false, rate:1};
-function setDone(id,v){ done = v ? [...new Set([...done,id])] : done.filter(x=>x!==id); LS.set("done",done); updDone(); render(); }
+function setDone(id,v){ done = v ? [...new Set([...done,id])] : done.filter(x=>x!==id); LS.set("done",done); updDone(); render(); if(v) checkCh(); }
 function updDone(){ if(curStory) $("rDone").textContent = done.includes(curStory.id) ? "✓ مقروء" : "○ مقروء"; }
 $("rDone").onclick = () => { if(curStory) setDone(curStory.id, !done.includes(curStory.id)); };
 function ttsChunks(t){ return t.replace(/\[\[صورة \d+\]\]/g,"").split(/(?<=[.!؟?،\n])\s*/).reduce((a,x)=>{ x=x.trim(); if(!x) return a; const l=a[a.length-1]; if(l && (l+" "+x).length<180) a[a.length-1]=l+" "+x; else a.push(x); return a; },[]); }
@@ -373,7 +391,7 @@ $("eDraft").onclick = async () => {
 };
 function openDraft(d){ openEditor(d.editingId ? stories.find(x=>x.id===d.editingId)||null : null); $("eSec").value=d.section; $("eTitle").value=d.title; $("eText").value=d.text; eImgs=d.images||[]; eCoverData=d.cover||""; draftId=d.id; $("eYear").value=d.year||""; $("eEra").value=d.era||"ad"; $("ePts").value=d.points??10; }
 function dp(html, sub){ const d=$("devp"); d.innerHTML = `<h2>خيارات المطور</h2>${html}<div class="row"><button class="btn o" data-a="${sub?"menu":"close"}">رجوع</button></div>`; d.classList.add("on"); }
-function devPanel(){ dp(`<div class="col"><button class="btn" data-a="new">✎ قصة جديدة</button><button class="btn" data-a="drafts">📝 المسودات</button><button class="btn" data-a="secs">☰ إدارة الأقسام</button><button class="btn" data-a="mig">🔄 تحويل القصص القديمة</button><button class="btn" data-a="bk">⬇ نسخة احتياطية</button><button class="btn" data-a="rs">⬆ استرجاع نسخة</button><button class="btn d" data-a="out">تسجيل الخروج</button></div>`); }
+function devPanel(){ dp(`<div class="col"><button class="btn" data-a="new">✎ قصة جديدة</button><button class="btn" data-a="drafts">📝 المسودات</button><button class="btn" data-a="secs">☰ إدارة الأقسام</button><button class="btn" data-a="prof">🏆 إدارة الملف الشخصي</button><button class="btn" data-a="mig">🔄 تحويل القصص القديمة</button><button class="btn" data-a="bk">⬇ نسخة احتياطية</button><button class="btn" data-a="rs">⬆ استرجاع نسخة</button><button class="btn d" data-a="out">تسجيل الخروج</button></div>`); }
 async function showDrafts(){ curDrafts = (await kv("all")) || []; dp(curDrafts.length ? curDrafts.map(x=>`<div class="dr"><b>${esc(x.title||"بدون عنوان")}</b><small>${new Date(x.saved).toLocaleDateString("ar")}</small><button class="btn o" data-o="${x.id}">فتح</button><button class="btn d" data-x="${x.id}">حذف</button></div>`).join("") : `<p>ما عندك مسودات</p>`, true); }
 async function backup(){
   if(!navigator.onLine) return toast("خذ النسخة وإنت متصل بالإنترنت");
@@ -404,13 +422,16 @@ $("devp").onclick = async e => {
   else if(a==="menu") devPanel();
   else if(a==="new"){ d.classList.remove("on"); openEditor(null); }
   else if(a==="drafts") showDrafts();
-  else if(a==="secs") dp(`<p style="color:#9fb0d6">كل سطر قسم. للمجموعة اكتب: اسم المجموعة: قسم، قسم</p><textarea id="secT">${esc(secText)}</textarea><div class="row"><button class="btn" data-a="secsave">حفظ</button></div>`, true);
+  else if(a==="secs") dp(`<p style="color:#9fb0d6;line-height:1.9">كل سطر مسار. افصل المستويات بـ : والأقسام بنفس المستوى بـ ،<br>مثال:<br>الدول: العراق: بغداد، البصرة<br>الدول: مصر: القاهرة<br>الأنبياء<br>أسماء الأقسام لازم تكون غير مكررة.</p><textarea id="secT">${esc(secText)}</textarea><div class="row"><button class="btn" data-a="secsave">حفظ</button></div>`, true);
   else if(a==="secsave"){
     const text = $("secT").value.trim(); if(!text) return;
+    const nm = flat(parseTree(text).c).map(x=>x.n), dup = nm.find((x,i)=>nm.indexOf(x)!==i); if(dup) return toast("الاسم مكرر: "+dup);
     if(!db || !navigator.onLine) return toast("الحفظ يحتاج اتصال");
     try{ await db.collection("config").doc("sections").set({text}); secText=text; localStorage.setItem("secs",JSON.stringify(text)); buildNav(); toast("تم حفظ الأقسام"); }catch(err){ toast("فشل الحفظ (راجع قواعد Firestore)"); }
   }
   else if(a==="mig") migrate();
+  else if(a==="prof") editProf();
+  else if(a==="profsave") saveProfCfg();
   else if(a==="bk") backup();
   else if(a==="rs") $("rsIn").click();
   else if(a==="out"){ d.classList.remove("on"); auth.signOut(); toast("تم تسجيل الخروج"); }
@@ -442,16 +463,16 @@ async function migrate(){
 }
 function showDl(){
   const d = $("dlp"), mb = n => (n/1048576).toFixed(1)+" م.ب";
-  const names = [...new Set([...allSecs(), ...stories.map(x=>x.section)])];
+  const tops = tree().c.map(n=>n.n), kn = new Set(tops.flatMap(n=>[...secSet(n)])), names = [...tops, ...new Set(stories.map(x=>x.section).filter(x=>!kn.has(x)))];
   const all = stories.filter(x=>!isDl(x));
-  const rows = names.map(n=>{ const l=stories.filter(x=>x.section===n); if(!l.length) return ""; const need=l.filter(x=>!isDl(x)), sz=need.reduce((a,x)=>a+(x.size||0),0);
+  const rows = names.map(n=>{ const l=stories.filter(x=>secSet(n).has(x.section)); if(!l.length) return ""; const need=l.filter(x=>!isDl(x)), sz=need.reduce((a,x)=>a+(x.size||0),0);
     return `<div class="dr"><b>${esc(n)}</b><small>${l.length} قصة</small>${need.length ? `<button class="btn" data-d="${esc(n)}">⬇ ${mb(sz)}</button>` : "<span>✓</span>"}</div>`; }).join("");
   d.innerHTML = `<h2>التنزيل للقراءة بدون نت</h2><p class="prog" style="color:#9fb0d6">${all.length ? "قصص لم تنزل: "+all.length+" ("+mb(all.reduce((a,x)=>a+(x.size||0),0))+")" : "كل القصص منزّلة ✓"}</p>` + (all.length ? `<div class="row"><button class="btn" data-d="*">⬇ تنزيل الكل</button></div>` : "") + rows + `<div class="row"><button class="btn o" data-d="x">إغلاق</button></div>`;
   d.classList.add("on");
 }
 async function dlRun(name){
   if(dlBusy) return; if(!db || !navigator.onLine) return toast("التنزيل يحتاج اتصال بالإنترنت");
-  const list = stories.filter(x=>(name==="*" || x.section===name) && !isDl(x)); dlBusy = true; let n = 0;
+  const list = stories.filter(x=>(name==="*" || secSet(name).has(x.section)) && !isDl(x)); dlBusy = true; let n = 0;
   for(const x of list){ try{ await getBody(x); n++; const p=$("dlp").querySelector(".prog"); if(p) p.textContent="جاري التنزيل "+n+"/"+list.length; }catch(e){ toast("انقطع التنزيل"); break; } }
   dlBusy = false; showDl(); toast(n+" قصة نزلت");
 }
@@ -460,6 +481,84 @@ $("dlp").onclick = e => { const b=e.target.closest("[data-d]"); if(!b) return; i
 $("page").addEventListener("click", e => { const im=e.target.closest("img"); if(!im) return; $("lbImg").src=im.src; $("lb").classList.remove("z"); $("lb").classList.add("on"); history.pushState({lb:1},""); });
 $("lbImg").onclick = () => $("lb").classList.toggle("z");
 $("lbX").onclick = () => history.back();
+const DEF_PROF = "المستويات\n1: مبتدئ: 0\n2: قارئ: 50\n3: مثقف: 150\n4: مؤرخ: 400\n5: عالِم: 800\nالتحديات\nالبداية: قصص: 1: 10\nقارئ نشيط: قصص: 10: 50\nثلاثة أيام متتالية: أيام: 3: 30\nمحب الكتب: مفضلة: 5: 20\nالألقاب\nقارئ جديد: مستوى: 1\nالمؤرخ: مستوى: 4\nصاحب الإنجاز: تحدي: قارئ نشيط";
+let prof = LS.get("prof", {name:"", pts:0, awarded:[], chDone:[], days:[], title:""}), rt = LS.get("rt", {});
+let profText = JSON.parse(localStorage.getItem("profcfg") || "null") || DEF_PROF;
+const saveProf = () => LS.set("prof", prof);
+const dk = d => d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();
+function parseProf(t){
+  const P = {lv:[], ch:[], ti:[]}; let m = null;
+  t.split("\n").map(l=>l.trim()).filter(Boolean).forEach(l=>{
+    if(l==="المستويات" || l==="التحديات" || l==="الألقاب"){ m=l; return; }
+    const a = l.split(/[:：]/).map(x=>x.trim());
+    if(m==="المستويات" && a.length>=3) P.lv.push({n:+a[0], name:a[1], pts:+a[2]||0});
+    else if(m==="التحديات" && a.length>=4) P.ch.push({name:a[0], type:a[1], target:+a[2]||0, pts:+a[3]||0, sec:a[4]||""});
+    else if(m==="الألقاب" && a.length>=3) P.ti.push({name:a[0], kind:a[1], val:a[2]});
+  });
+  P.lv.sort((a,b)=>a.pts-b.pts); return P;
+}
+const curLevel = P => P.lv.filter(x=>x.pts<=prof.pts).pop() || P.lv[0] || {n:1, name:"قارئ", pts:0};
+const tUnlocked = (t,L) => t.kind==="مستوى" ? L.n >= +t.val : prof.chDone.includes(t.val);
+function streak(){ const set=new Set(prof.days); let n=0, d=new Date(); if(!set.has(dk(d))) d.setDate(d.getDate()-1); while(set.has(dk(d))){ n++; d.setDate(d.getDate()-1); } return n; }
+function chProg(c){
+  const rd = stories.filter(x=>done.includes(x.id));
+  if(c.type==="قصص") return rd.length;
+  if(c.type==="قسم") return rd.filter(x=>secSet(c.sec).has(x.section)).length;
+  if(c.type==="كامل"){ const l=stories.filter(x=>secSet(c.sec).has(x.section)); return l.length && l.every(x=>done.includes(x.id)) ? 1 : 0; }
+  if(c.type==="أيام") return streak();
+  if(c.type==="مفضلة") return favs.length;
+  return 0;
+}
+function addPts(n){ const P=parseProf(profText), b=curLevel(P).n; prof.pts += n; saveProf(); const a=curLevel(P); if(a.n>b) toast("⭐ ارتفع مستواك: "+a.name); }
+function checkCh(){
+  parseProf(profText).ch.forEach(c=>{
+    if(prof.chDone.includes(c.name)) return;
+    const tg = c.type==="كامل" ? 1 : c.target;
+    if(tg>0 && chProg(c)>=tg){ prof.chDone.push(c.name); addPts(c.pts); toast("🏆 أنجزت تحدي: "+c.name+" (+"+c.pts+")"); }
+  });
+}
+function touchDay(){ const k=dk(new Date()); if(!prof.days.includes(k)){ prof.days.push(k); prof.days=prof.days.slice(-60); saveProf(); } checkCh(); }
+function tryAward(){
+  if(!curStory || !$("reader").classList.contains("on")) return;
+  const id = curStory.id; if(prof.awarded.includes(id)) return;
+  const pts = curStory.points ?? 10; if(!(pts>0)) return;
+  if(LS.get("prog_"+id,0) < 0.97) return;
+  const wc = curStory.wc || (curStory.text||"").split(/\s+/).length;
+  if((rt[id]||0) < Math.max(10, wc/200*60*0.25)) return;
+  prof.awarded.push(id); addPts(pts); toast("+"+pts+" نقطة ✨"); checkCh();
+}
+setInterval(() => {
+  if(!curStory || !$("reader").classList.contains("on") || document.hidden) return;
+  const id = curStory.id; rt[id] = (rt[id]||0)+1; if(rt[id]%10===0) LS.set("rt",rt);
+  if(LS.get("prog_"+id,0) >= 0.97 && !autoFlag && !done.includes(id)){ autoFlag=true; setDone(id,true); toast("تم تعليم القصة كمقروءة ✓"); }
+  tryAward();
+}, 1000);
+function showProf(){
+  const P=parseProf(profText), L=curLevel(P), nx=P.lv.find(x=>x.pts>prof.pts), d=$("prof");
+  const bar = (a,b) => `<div class="bar"><i style="width:${Math.min(100,b?Math.round(a/b*100):0)}%"></i></div>`;
+  const cur = P.ti.some(t=>t.name===prof.title && tUnlocked(t,L)) ? prof.title : "";
+  const nRead = stories.filter(x=>done.includes(x.id)).length;
+  const secs = tree().c.map(n=>{ const l=stories.filter(x=>secSet(n.n).has(x.section)), r=l.filter(x=>done.includes(x.id)).length; return l.length ? `<div class="pr"><span>${esc(n.n)}</span><small>${r}/${l.length}</small>${bar(r,l.length)}</div>` : ""; }).join("");
+  const chs = P.ch.map(c=>{ const tg=c.type==="كامل"?1:c.target, ok=prof.chDone.includes(c.name), p=Math.min(chProg(c),tg); return `<div class="pr"><span>${ok?"🏆 ":""}${esc(c.name)}</span><small>${ok?"✓":p+"/"+tg} · ${c.pts} نقطة</small>${bar(ok?tg:p,tg)}</div>`; }).join("");
+  const tls = P.ti.map(t=>{ const u=tUnlocked(t,L); return `<button class="chip ${u?"":"lk"} ${t.name===cur?"on":""}" ${u?`data-t="${esc(t.name)}"`:""}>${u?"":"🔒 "}${esc(t.name)}</button>`; }).join("");
+  d.innerHTML = `<h2>👑 ملفي</h2><input id="pName" placeholder="اسمك" maxlength="24" value="${esc(prof.name)}"><p class="lv">${cur?esc(cur)+" · ":""}المستوى ${L.n}: ${esc(L.name)}</p>${nx?bar(prof.pts-L.pts, nx.pts-L.pts):bar(1,1)}<p style="color:#9fb0d6;margin:6px 0">${prof.pts} نقطة${nx?" · باقي "+(nx.pts-prof.pts)+" للمستوى "+nx.n:" · أعلى مستوى"} · ${nRead} قصة مقروءة · ${streak()} يوم متتالي</p><h3>التحديات</h3>${chs||"<p>ما في تحديات</p>"}<h3>الألقاب (اضغط لاختيار اللقب)</h3>${tls||"<p>ما في ألقاب</p>"}<h3>تقدمك بالأقسام</h3>${secs||"<p>ما في قصص</p>"}<div class="row">${isDev?`<button class="btn o" data-p="edit">⚙ تعديل المستويات والتحديات</button>`:""}<button class="btn" data-p="x">إغلاق</button></div>`;
+  d.classList.add("on");
+}
+function editProf(){ dp(`<p style="color:#9fb0d6;line-height:1.9">المستويات: رقم: اسم: النقاط المطلوبة<br>التحديات: اسم: النوع: الهدف: النقاط: القسم (للأنواع التي تحتاجه)<br>الأنواع: قصص، قسم، كامل (قسم كامل)، أيام، مفضلة<br>الألقاب: اسم: مستوى: رقم  أو  اسم: تحدي: اسم التحدي</p><textarea id="profT" style="min-height:260px">${esc(profText)}</textarea><div class="row"><button class="btn" data-a="profsave">حفظ</button></div>`, true); }
+async function saveProfCfg(){
+  const text = $("profT").value.trim(); if(!text) return;
+  if(!db || !navigator.onLine) return toast("الحفظ يحتاج اتصال");
+  if(!parseProf(text).lv.length) return toast("لازم تعرّف مستوى واحد على الأقل");
+  try{ await db.collection("config").doc("profile").set({text}); profText=text; localStorage.setItem("profcfg", JSON.stringify(text)); toast("تم الحفظ"); }catch(e){ toast("فشل الحفظ (راجع القواعد)"); }
+}
+$("crownBtn").onclick = showProf;
+$("prof").onclick = e => {
+  const t = e.target.closest("[data-t],[data-p]"); if(!t) return;
+  if(t.dataset.t !== undefined){ prof.title = prof.title===t.dataset.t ? "" : t.dataset.t; saveProf(); return showProf(); }
+  if(t.dataset.p==="x") return $("prof").classList.remove("on");
+  if(t.dataset.p==="edit"){ $("prof").classList.remove("on"); editProf(); }
+};
+$("prof").addEventListener("change", e => { if(e.target.id==="pName"){ prof.name=e.target.value.trim(); saveProf(); } });
 let shownNew = false;
 function markKnown(id){ if(known && !known.includes(id)){ known=[...known,id]; LS.set("known",known); } }
 function updHeart(){ if(curStory) $("rFav").textContent = favs.includes(curStory.id) ? "♥" : "♡"; }
