@@ -94,6 +94,7 @@ html{overflow-x:hidden}header input{min-width:0}.ib{flex:none}
 .lv{color:var(--gold);font-size:18px;margin:10px 0 4px}.bar{height:8px;border-radius:4px;background:#1c3266;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:var(--gold)}
 .pr{margin:12px 0}.pr small{float:left;color:#9fb0d6}#prof h3{color:var(--gold);margin:18px 0 4px}
 .chip{display:inline-block;margin:4px;padding:6px 12px;border:1px solid var(--gold);border-radius:16px;background:none;color:var(--gold)}.chip.on{background:var(--gold);color:var(--navy)}.chip.lk{opacity:.45}
+.prev{margin:10px 0;padding:10px;border:1px dashed #2a3d6b;border-radius:8px;max-height:220px;overflow:auto;line-height:1.8}
 </style>
 </head>
 <body>
@@ -145,11 +146,34 @@ html{overflow-x:hidden}header input{min-width:0}.ib{flex:none}
 <script>
 /* ===== الإعدادات: عبّيها من Firebase ===== */
 const FIREBASE_CONFIG = { apiKey:"AIzaSyBDDmVVrwrWjB2BjA9KRa4AHJTpzEPJ6es", authDomain:"hikayat-cba1a.firebaseapp.com", projectId:"hikayat-cba1a", storageBucket:"hikayat-cba1a.firebasestorage.app", messagingSenderId:"447881627266", appId:"1:447881627266:web:e6f9a2c8983d9aee22969b" };
-const DEF_SECS = "التاريخ: الدول، القبائل، المدن، القادة، المعارك، أشخاص من التاريخ\nالأنبياء\nروايات";
+const DEF_SECS = "1-الأنبياء\n1-الدول\n1-القبائل\n1-المدن\n1-القادة\n1-المعارك\n1-أشخاص من التاريخ\n1-روايات";
 let secText = JSON.parse(localStorage.getItem("secs")||"null")||DEF_SECS, openG = null;
-const parseTree = t => { const root={n:"",c:[]}; t.split("\n").map(l=>l.trim()).filter(Boolean).forEach(l=>{ const parts=l.split(/[:：]/).map(x=>x.trim()).filter(Boolean), last=parts.pop(); let node=root; parts.forEach(p=>{ let c=node.c.find(x=>x.n===p); if(!c){ c={n:p,c:[]}; node.c.push(c); } node=c; }); (last||"").split(/[،,]/).map(x=>x.trim()).filter(Boolean).forEach(x=>{ if(!node.c.find(y=>y.n===x)) node.c.push({n:x,c:[]}); }); }); return root; };
+const parseTreeOld = t => { const root={n:"",c:[]}; t.split("\n").map(l=>l.trim()).filter(Boolean).forEach(l=>{ const parts=l.split(/[:：]/).map(x=>x.trim()).filter(Boolean), last=parts.pop(); let node=root; parts.forEach(p=>{ let c=node.c.find(x=>x.n===p); if(!c){ c={n:p,c:[]}; node.c.push(c); } node=c; }); (last||"").split(/[،,]/).map(x=>x.trim()).filter(Boolean).forEach(x=>{ if(!node.c.find(y=>y.n===x)) node.c.push({n:x,c:[]}); }); }); return root; };
+const toEn = t => t.replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
+function parseSecs(text){
+  const root = {n:"", c:[]}, errs = [], stack = [root], seen = new Set();
+  text.split("\n").forEach((raw,i)=>{
+    raw = raw.trim(); if(!raw) return;
+    const m = raw.match(/^([1-3١-٣])\s*[-.–—]\s*(.+)$/);
+    if(!m){ errs.push("السطر "+(i+1)+": اكتب الرقم 1 أو 2 أو 3 ثم - ثم الاسم"); return; }
+    const lv = +toEn(m[1]), name = m[2].trim();
+    if(lv > stack.length){ errs.push("السطر "+(i+1)+": قسم مستوى "+lv+" بدون قسم مستوى "+(lv-1)+" قبله"); return; }
+    if(seen.has(name)){ errs.push("السطر "+(i+1)+": الاسم مكرر: "+name); return; }
+    seen.add(name);
+    const node = {n:name, c:[]}; stack[lv-1].c.push(node); stack.length = lv; stack[lv] = node;
+  });
+  return {root, errs};
+}
+const hasNum = t => t.split("\n").some(l=>/^\s*[1-3١-٣]\s*[-.–—]/.test(l));
+function normSecs(t){
+  if(!t) return DEF_SECS; if(hasNum(t)) return t;
+  const out = [], w = n => n.c.length ? n.c.forEach(w) : out.push(n.n);
+  parseTreeOld(t).c.forEach(w);
+  return out.length ? out.map(x=>"1-"+x).join("\n") : DEF_SECS;
+}
+secText = normSecs(secText);
 let _tt = "", _tr = null;
-const tree = () => { if(_tt!==secText){ _tt=secText; _tr=parseTree(secText); } return _tr; };
+const tree = () => { if(_tt!==secText){ _tt=secText; _tr=parseSecs(secText).root; } return _tr; };
 const openSet = new Set();
 const flat = (nodes, d=0, out=[]) => { nodes.forEach(n=>{ out.push({n:n.n, d}); flat(n.c, d+1, out); }); return out; };
 const findNode = (nodes, name) => { for(const n of nodes){ if(n.n===name) return n; const r=findNode(n.c,name); if(r) return r; } return null; };
@@ -180,7 +204,7 @@ function initData(){
   auth = firebase.auth();
   auth.onAuthStateChanged(u => { isDev = !!u; render(); });
   db.collection("config").doc("profile").onSnapshot(d => { if(d.exists && d.data().text){ profText = d.data().text; localStorage.setItem("profcfg", JSON.stringify(profText)); } }, ()=>{});
-  db.collection("config").doc("sections").onSnapshot(d => { if(d.exists && d.data().text){ secText = d.data().text; localStorage.setItem("secs", JSON.stringify(secText)); buildNav(); } }, ()=>{});
+  db.collection("config").doc("sections").onSnapshot(d => { if(d.exists && d.data().text){ secText = normSecs(d.data().text); localStorage.setItem("secs", JSON.stringify(secText)); buildNav(); } }, ()=>{});
   stories = LS.get("cache", []);
   render();
   const apply = (snap, fromCache) => {
@@ -390,7 +414,12 @@ $("eDraft").onclick = async () => {
   draftId = d.id; toast((await kv("put",null,d))===null ? "تعذر حفظ المسودة" : "انحفظت المسودة");
 };
 function openDraft(d){ openEditor(d.editingId ? stories.find(x=>x.id===d.editingId)||null : null); $("eSec").value=d.section; $("eTitle").value=d.title; $("eText").value=d.text; eImgs=d.images||[]; eCoverData=d.cover||""; draftId=d.id; $("eYear").value=d.year||""; $("eEra").value=d.era||"ad"; $("ePts").value=d.points??10; }
-function dp(html, sub){ const d=$("devp"); d.innerHTML = `<h2>خيارات المطور</h2>${html}<div class="row"><button class="btn o" data-a="${sub?"menu":"close"}">رجوع</button></div>`; d.classList.add("on"); }
+function dp(html, sub){ const d=$("devp"); d.innerHTML = `<h2>خيارات المطور</h2>${html}<div class="row"><button class="btn o" data-a="${sub?"menu":"close"}">رجوع</button></div>`; d.classList.add("on"); if($("secT")){ $("secT").oninput = secPreview; secPreview(); } }
+function secPreview(){
+  const {root,errs} = parseSecs($("secT").value);
+  const li = (nodes,d) => nodes.map(n=>`<div style="padding-right:${d*18}px">${d?"› ":""}${esc(n.n)}</div>`+li(n.c,d+1)).join("");
+  $("secPrev").innerHTML = (errs.length ? `<div style="color:#ff8080">${errs.map(esc).join("<br>")}</div>` : "") + li(root.c,0);
+}
 function devPanel(){ dp(`<div class="col"><button class="btn" data-a="new">✎ قصة جديدة</button><button class="btn" data-a="drafts">📝 المسودات</button><button class="btn" data-a="secs">☰ إدارة الأقسام</button><button class="btn" data-a="prof">🏆 إدارة الملف الشخصي</button><button class="btn" data-a="mig">🔄 تحويل القصص القديمة</button><button class="btn" data-a="bk">⬇ نسخة احتياطية</button><button class="btn" data-a="rs">⬆ استرجاع نسخة</button><button class="btn d" data-a="out">تسجيل الخروج</button></div>`); }
 async function showDrafts(){ curDrafts = (await kv("all")) || []; dp(curDrafts.length ? curDrafts.map(x=>`<div class="dr"><b>${esc(x.title||"بدون عنوان")}</b><small>${new Date(x.saved).toLocaleDateString("ar")}</small><button class="btn o" data-o="${x.id}">فتح</button><button class="btn d" data-x="${x.id}">حذف</button></div>`).join("") : `<p>ما عندك مسودات</p>`, true); }
 async function backup(){
@@ -422,10 +451,12 @@ $("devp").onclick = async e => {
   else if(a==="menu") devPanel();
   else if(a==="new"){ d.classList.remove("on"); openEditor(null); }
   else if(a==="drafts") showDrafts();
-  else if(a==="secs") dp(`<p style="color:#9fb0d6;line-height:1.9">كل سطر مسار. افصل المستويات بـ : والأقسام بنفس المستوى بـ ،<br>مثال:<br>الدول: العراق: بغداد، البصرة<br>الدول: مصر: القاهرة<br>الأنبياء<br>أسماء الأقسام لازم تكون غير مكررة.</p><textarea id="secT">${esc(secText)}</textarea><div class="row"><button class="btn" data-a="secsave">حفظ</button></div>`, true);
+  else if(a==="secs") dp(`<p style="color:#9fb0d6;line-height:1.9">ابدأ كل سطر برقم المستوى: 1- أساسي، 2- فرعي، 3- فرعي الفرعي.<br>مثال:<br>1-الدول<br>2-الخلافة الأموية<br>3-الخلفاء الأمويين<br>أسماء الأقسام لازم تكون غير مكررة.</p><textarea id="secT">${esc(secText)}</textarea><div id="secPrev" class="prev"></div><div class="row"><button class="btn" data-a="secsave">حفظ</button></div>`, true);
   else if(a==="secsave"){
     const text = $("secT").value.trim(); if(!text) return;
-    const nm = flat(parseTree(text).c).map(x=>x.n), dup = nm.find((x,i)=>nm.indexOf(x)!==i); if(dup) return toast("الاسم مكرر: "+dup);
+    const pr = parseSecs(text); if(pr.errs.length) return toast(pr.errs[0]);
+    const keep = new Set(flat(pr.root.c).map(x=>x.n)), lost = [...new Set(stories.map(x=>x.section))].filter(x=>x && !keep.has(x));
+    if(lost.length && !confirm("هذي الأقسام فيها قصص وراح تختفي من القائمة: "+lost.join("، ")+"\nتكمل؟")) return;
     if(!db || !navigator.onLine) return toast("الحفظ يحتاج اتصال");
     try{ await db.collection("config").doc("sections").set({text}); secText=text; localStorage.setItem("secs",JSON.stringify(text)); buildNav(); toast("تم حفظ الأقسام"); }catch(err){ toast("فشل الحفظ (راجع قواعد Firestore)"); }
   }
