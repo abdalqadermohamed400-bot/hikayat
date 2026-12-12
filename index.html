@@ -67,6 +67,15 @@ h2::before,h2::after{content:" ❖ ";font-size:13px}
 #ptr{height:0;overflow:hidden;text-align:center;color:var(--gold);font-size:13px;line-height:50px}
 #splash{position:fixed;inset:0;z-index:100;background:#000;display:grid;place-items:center;transition:opacity .6s}
 #splash img{width:42vw;max-width:200px;border-radius:24px}
+#devp{position:fixed;inset:0;z-index:30;background:#0B1A3Af8;display:none;padding:20px;overflow:auto}#devp.on{display:block}#devp h2{margin:0 0 12px}
+#devp textarea{width:100%;min-height:180px;padding:10px;border-radius:8px;border:1px solid var(--gold);background:var(--navy2);color:#fff;font:inherit}
+.col{display:flex;flex-direction:column;gap:10px}
+.dr{display:flex;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid #2a3d6b}.dr b{flex:1}.dr small{color:#9fb0d6}
+#drawer nav{overflow:auto}
+#drawer nav .gh{display:flex;justify-content:space-between}
+#drawer nav .sub{padding-right:32px;background:#0f2147}
+.card .rd{position:absolute;top:44px;left:6px;z-index:2;background:#1f7a3a;color:#fff;font-size:11px;padding:2px 7px;border-radius:10px}
+.rbar{flex-wrap:wrap}.rbar b{order:10;flex:1 0 100%;text-align:center}.rbar button{padding:4px 8px;font-size:14px}
 </style>
 </head>
 <body>
@@ -85,7 +94,7 @@ h2::before,h2::after{content:" ❖ ";font-size:13px}
   <div class="rbar">
     <button id="rBack">رجوع</button><b id="rTitle"></b>
     <button id="fMinus">أ-</button><button id="fPlus">أ+</button><button id="nightBtn">◐</button>
-    <button id="rFav">♡</button><button id="rEdit" style="display:none">تعديل</button>
+    <button id="rFav">♡</button><button id="rDone">○ مقروء</button><button id="rSpeak">🔊</button><button id="rRate">1×</button><button id="rEdit" style="display:none">تعديل</button>
   </div>
   <article class="page" id="page"></article>
 </div>
@@ -97,7 +106,7 @@ h2::before,h2::after{content:" ❖ ";font-size:13px}
   <label>صورة الغلاف</label><input id="eCover" type="file" accept="image/*">
   <label>نص القصة</label><textarea id="eText"></textarea>
   <div class="row"><button class="btn o" id="eImg">+ صورة داخل القصة</button><input id="eImgIn" type="file" accept="image/*" hidden></div>
-  <div class="row"><button class="btn" id="ePub">نشر</button><button class="btn o" id="eCancel">إلغاء</button><button class="btn d" id="eDel" style="display:none">حذف</button></div>
+  <div class="row"><button class="btn" id="ePub">نشر</button><button class="btn o" id="eDraft">حفظ مسودة</button><button class="btn o" id="eCancel">إلغاء</button><button class="btn d" id="eDel" style="display:none">حذف</button></div>
 </div>
 <div id="login">
   <h2 style="margin:0">دخول المطور</h2>
@@ -105,6 +114,7 @@ h2::before,h2::after{content:" ❖ ";font-size:13px}
   <label>كلمة السر</label><input id="lPass" type="password" autocomplete="current-password">
   <div class="row"><button class="btn" id="lGo">دخول</button><button class="btn o" id="lCancel">إلغاء</button></div>
 </div>
+<div id="devp"></div><input type="file" id="rsIn" accept=".json,application/json" hidden>
 <div id="toast"></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -113,7 +123,10 @@ h2::before,h2::after{content:" ❖ ";font-size:13px}
 <script>
 /* ===== الإعدادات: عبّيها من Firebase ===== */
 const FIREBASE_CONFIG = { apiKey:"AIzaSyBDDmVVrwrWjB2BjA9KRa4AHJTpzEPJ6es", authDomain:"hikayat-cba1a.firebaseapp.com", projectId:"hikayat-cba1a", storageBucket:"hikayat-cba1a.firebasestorage.app", messagingSenderId:"447881627266", appId:"1:447881627266:web:e6f9a2c8983d9aee22969b" };
-const SECTIONS = ["الأنبياء","الدول","القبائل","المدن","القادة","المعارك","أشخاص من التاريخ","روايات"];
+const DEF_SECS = "التاريخ: الدول، القبائل، المدن، القادة، المعارك، أشخاص من التاريخ\nالأنبياء\nروايات";
+let secText = JSON.parse(localStorage.getItem("secs")||"null")||DEF_SECS, openG = null;
+const groups = () => secText.split("\n").map(l=>l.trim()).filter(Boolean).map(l=>{ const [n,r]=l.split(/[:：]/); return {n:n.trim(), i:(r||"").split(/[،,]/).map(x=>x.trim()).filter(Boolean)}; });
+const allSecs = () => groups().flatMap(g=>g.i.length?g.i:[g.n]);
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s||"").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -136,6 +149,7 @@ function initData(){
   db.enablePersistence({synchronizeTabs:true}).catch(()=>{});
   auth = firebase.auth();
   auth.onAuthStateChanged(u => { isDev = !!u; render(); });
+  db.collection("config").doc("sections").onSnapshot(d => { if(d.exists && d.data().text){ secText = d.data().text; localStorage.setItem("secs", JSON.stringify(secText)); buildNav(); } }, ()=>{});
   stories = LS.get("cache", []);
   render();
   const apply = (snap, fromCache) => {
@@ -157,21 +171,22 @@ function shuffled(list){
   const pos = new Map(order.ids.map((id,i)=>[id,i]));
   return [...list].sort((a,b)=>(pos.get(a.id)??0)-(pos.get(b.id)??0));
 }
-let favs = LS.get("favs", []), known = LS.get("known", null);
+let favs = LS.get("favs", []), known = LS.get("known", null), done = LS.get("done", []);
+const unreadFirst = a => [...a.filter(x=>!done.includes(x.id)), ...a.filter(x=>done.includes(x.id))];
 const isNew = id => known && !known.includes(id);
 function cardHTML(s){
   const img = s.cover ? `<img loading="lazy" src="${s.cover}" alt="">` : `<div class="ph">📖</div>`;
   const f = favs.includes(s.id);
-  return `<div class="card" data-id="${s.id}">${isNew(s.id)?'<span class="new">جديد</span>':''}<button class="heart" data-h="${s.id}">${f?"♥":"♡"}</button>${img}<p>${esc(s.title)}</p></div>`;
+  return `<div class="card" data-id="${s.id}">${isNew(s.id)?'<span class="new">جديد</span>':''}${done.includes(s.id)?'<span class="rd">✓ مقروء</span>':''}<button class="heart" data-h="${s.id}">${f?"♥":"♡"}</button>${img}<p>${esc(s.title)}</p></div>`;
 }
 function continueHTML(){
   const id = LS.get("last", null), s = stories.find(x=>x.id===id); if(!s) return "";
-  const p = Math.round(LS.get("prog_"+id, 0)*100); if(p>=97) return "";
+  const p = Math.round(LS.get("prog_"+id, 0)*100); if(p>=97 || done.includes(id)) return "";
   return `<div class="cont" data-id="${s.id}"><span>أكمل القراءة</span><b>${esc(s.title)}</b><i>${p}%</i></div>`;
 }
 function render(){
   const term = $("q").value.trim(), fav = curSec==="__fav";
-  let list = fav ? stories.filter(s=>favs.includes(s.id)) : curSec ? stories.filter(s=>s.section===curSec) : shuffled(stories);
+  let list = fav ? stories.filter(s=>favs.includes(s.id)) : curSec ? stories.filter(s=>s.section===curSec) : unreadFirst(shuffled(stories));
   if(term) list = list.filter(s => (s.title+" "+s.text).includes(term));
   const head = curSec ? `<h2>${fav?"المفضلة":esc(curSec)}</h2>` : (term ? "" : continueHTML());
   $("main").innerHTML = head + (list.length ? `<div class="grid">${list.map(cardHTML).join("")}</div>` : `<div class="empty">${fav?"ما أضفت قصص للمفضلة بعد":"لا توجد قصص مطابقة"}</div>`);
@@ -186,14 +201,19 @@ $("q").oninput = render;
 
 /* ===== القائمة ===== */
 function buildNav(){
-  $("nav").innerHTML = `<h3>الأقسام</h3><button data-s="">الرئيسية</button><button data-s="__fav">♥ المفضلة</button>` +
-    SECTIONS.map(s=>`<button data-s="${s}">${s}</button>`).join("") +
-    `<button class="dev" id="devBtn">خيارات المطور</button>`;
+  let h = `<h3>الأقسام</h3><button data-s="">الرئيسية</button><button data-s="__fav">♥ المفضلة</button>`;
+  groups().forEach((g,k)=>{
+    if(!g.i.length){ h += `<button data-s="${g.n}">${g.n}</button>`; return; }
+    const o = openG===k;
+    h += `<button class="gh" data-g="${k}">${g.n}<span>${o?"▾":"◂"}</span></button>` + (o ? g.i.map(x=>`<button class="sub" data-s="${x}">${x}</button>`).join("") : "");
+  });
+  $("nav").innerHTML = h + `<button class="dev" id="devBtn">خيارات المطور</button>`;
 }
 $("menuBtn").onclick = () => $("drawer").classList.add("on");
 $("drawer").onclick = e => {
   if(e.target.classList.contains("bg")) return $("drawer").classList.remove("on");
   const b = e.target.closest("button"); if(!b) return;
+  if(b.dataset.g!==undefined){ openG = openG===+b.dataset.g ? null : +b.dataset.g; return buildNav(); }
   if(b.id === "devBtn"){ $("drawer").classList.remove("on"); return devLogin(); }
   curSec = b.dataset.s || null; $("q").value = ""; $("drawer").classList.remove("on");
   $("q").placeholder = curSec ? `ابحث في ${curSec==="__fav"?"المفضلة":curSec}...` : "ابحث عن قصة..."; render(); scrollTo(0,0);
@@ -209,7 +229,7 @@ function renderPage(s){
 }
 function openStory(id){
   const s = stories.find(x=>x.id===id); if(!s) return;
-  curStory = s; $("rTitle").textContent = s.title; updHeart(); LS.set("last", id); markKnown(id);
+  curStory = s; $("rTitle").textContent = s.title; updHeart(); LS.set("last", id); markKnown(id); autoFlag = LS.get("prog_"+id,0) >= 0.97; updDone(); ttsStop();
   $("reader").classList.toggle("night", night);
   renderPage(s); $("rEdit").style.display = isDev ? "" : "none";
   $("reader").classList.add("on"); $("fab").style.display = "none";
@@ -217,12 +237,12 @@ function openStory(id){
   const p = LS.get("prog_"+id, 0);
   requestAnimationFrame(()=>{ const r=$("reader"); r.scrollTop = p*(r.scrollHeight-r.clientHeight); });
 }
-function closeReader(){ $("reader").classList.remove("on"); render(); }
+function closeReader(){ ttsStop(); $("reader").classList.remove("on"); render(); }
 $("rBack").onclick = () => history.back();
 window.onpopstate = () => { if($("reader").classList.contains("on")) closeReader(); };
 $("reader").addEventListener("scroll", () => {
   if(!curStory) return; const r=$("reader"), m=r.scrollHeight-r.clientHeight;
-  if(m>0) LS.set("prog_"+curStory.id, r.scrollTop/m);
+  if(m>0){ const p=r.scrollTop/m; LS.set("prog_"+curStory.id,p); if(p>=0.97 && !autoFlag && !done.includes(curStory.id)){ autoFlag=true; setDone(curStory.id,true); toast("تم تعليم القصة كمقروءة ✓"); } }
 });
 $("fPlus").onclick = () => { fs=Math.min(32,fs+2); LS.set("fs",fs); $("page").style.fontSize=fs+"px"; };
 $("fMinus").onclick = () => { fs=Math.max(13,fs-2); LS.set("fs",fs); $("page").style.fontSize=fs+"px"; };
@@ -231,7 +251,7 @@ $("nightBtn").onclick = () => { night=!night; LS.set("night",night); $("reader")
 /* ===== المطور ===== */
 function devLogin(){
   if(!auth) return toast("اربط Firebase أول");
-  if(isDev){ if(confirm("تسجيل الخروج من وضع المطور؟")) auth.signOut().then(()=>toast("تم تسجيل الخروج")); return; }
+  if(isDev) return devPanel();
   $("lPass").value = ""; $("login").classList.add("on");
 }
 $("lCancel").onclick = () => $("login").classList.remove("on");
@@ -253,8 +273,8 @@ function compress(file, max, q){
   });
 }
 function openEditor(s){
-  editing = s || null;
-  $("eSec").innerHTML = SECTIONS.map(x=>`<option ${s&&s.section===x?"selected":""}>${x}</option>`).join("");
+  editing = s || null; draftId = null;
+  $("eSec").innerHTML = allSecs().map(x=>`<option ${s&&s.section===x?"selected":""}>${x}</option>`).join("");
   $("eTitle").value = s ? s.title : ""; $("eText").value = s ? s.text : "";
   eImgs = s ? [...(s.images||[])] : []; eCoverData = s ? (s.cover||"") : ""; $("eCover").value = "";
   $("eDel").style.display = s ? "" : "none"; $("editor").classList.add("on");
@@ -282,7 +302,7 @@ $("ePub").onclick = async () => {
   try{
     data.updated = firebase.firestore.FieldValue.serverTimestamp();
     if(editing) await db.collection("stories").doc(editing.id).set(data, {merge:true}); else await db.collection("stories").add(data);
-    $("editor").classList.remove("on"); toast("تم النشر");
+    $("editor").classList.remove("on"); toast("تم النشر"); if(draftId){ kv("del",draftId); draftId=null; }
   }catch(e){ toast("فشل النشر: "+(e.code||"خطأ")); }
 };
 $("eDel").onclick = async () => {
@@ -292,6 +312,68 @@ $("eDel").onclick = async () => {
   await db.collection("stories").doc(editing.id).delete(); $("editor").classList.remove("on"); toast("تم الحذف");
 };
 
+let autoFlag = false, draftId = null, curDrafts = [];
+const tts = {q:[], i:0, on:false, rate:1};
+function setDone(id,v){ done = v ? [...new Set([...done,id])] : done.filter(x=>x!==id); LS.set("done",done); updDone(); render(); }
+function updDone(){ if(curStory) $("rDone").textContent = done.includes(curStory.id) ? "✓ مقروء" : "○ مقروء"; }
+$("rDone").onclick = () => { if(curStory) setDone(curStory.id, !done.includes(curStory.id)); };
+function ttsChunks(t){ return t.replace(/\[\[صورة \d+\]\]/g,"").split(/(?<=[.!؟?،\n])\s*/).reduce((a,x)=>{ x=x.trim(); if(!x) return a; const l=a[a.length-1]; if(l && (l+" "+x).length<180) a[a.length-1]=l+" "+x; else a.push(x); return a; },[]); }
+function ttsNext(){ if(!tts.on || tts.i>=tts.q.length) return ttsStop(); const u=new SpeechSynthesisUtterance(tts.q[tts.i++]); u.lang="ar-SA"; u.rate=tts.rate; u.onend=ttsNext; u.onerror=ttsStop; speechSynthesis.speak(u); }
+function ttsStop(){ tts.on=false; try{ speechSynthesis.cancel(); }catch(e){} $("rSpeak").textContent="🔊"; }
+$("rSpeak").onclick = () => {
+  if(!("speechSynthesis" in window)) return toast("جهازك ما يدعم القراءة الصوتية");
+  if(!tts.on){
+    const v = speechSynthesis.getVoices();
+    if(v.length && !v.some(x=>x.lang.toLowerCase().startsWith("ar"))) return toast("ما لقيت صوت عربي، نزّله من إعدادات تحويل النص إلى كلام");
+    tts.q = ttsChunks(curStory.title+".\n"+curStory.text); tts.i=0; tts.on=true; $("rSpeak").textContent="⏸"; ttsNext();
+  } else if(speechSynthesis.paused){ speechSynthesis.resume(); $("rSpeak").textContent="⏸"; }
+  else { speechSynthesis.pause(); $("rSpeak").textContent="▶"; }
+};
+$("rRate").onclick = () => { const r=[1,1.25,0.8]; tts.rate=r[(r.indexOf(tts.rate)+1)%3]; $("rRate").textContent=tts.rate+"×"; };
+const kv = (m,k,v) => new Promise(r => { const q=indexedDB.open("hk",1); q.onupgradeneeded=()=>q.result.createObjectStore("d",{keyPath:"id"}); q.onerror=()=>r(null); q.onsuccess=()=>{ const st=q.result.transaction("d",m==="all"?"readonly":"readwrite").objectStore("d"); const x = m==="all"?st.getAll():m==="put"?st.put(v):st.delete(k); x.onsuccess=()=>r(x.result===undefined?true:x.result); x.onerror=()=>r(null); }; });
+$("eDraft").onclick = async () => {
+  const d = {id:draftId||("d"+Date.now()), section:$("eSec").value, title:$("eTitle").value, text:$("eText").value, cover:eCoverData, images:eImgs, editingId:editing?editing.id:null, saved:Date.now()};
+  draftId = d.id; toast((await kv("put",null,d))===null ? "تعذر حفظ المسودة" : "انحفظت المسودة");
+};
+function openDraft(d){ openEditor(d.editingId ? stories.find(x=>x.id===d.editingId)||null : null); $("eSec").value=d.section; $("eTitle").value=d.title; $("eText").value=d.text; eImgs=d.images||[]; eCoverData=d.cover||""; draftId=d.id; }
+function dp(html, sub){ const d=$("devp"); d.innerHTML = `<h2>خيارات المطور</h2>${html}<div class="row"><button class="btn o" data-a="${sub?"menu":"close"}">رجوع</button></div>`; d.classList.add("on"); }
+function devPanel(){ dp(`<div class="col"><button class="btn" data-a="new">✎ قصة جديدة</button><button class="btn" data-a="drafts">📝 المسودات</button><button class="btn" data-a="secs">☰ إدارة الأقسام</button><button class="btn" data-a="bk">⬇ نسخة احتياطية</button><button class="btn" data-a="rs">⬆ استرجاع نسخة</button><button class="btn d" data-a="out">تسجيل الخروج</button></div>`); }
+async function showDrafts(){ curDrafts = (await kv("all")) || []; dp(curDrafts.length ? curDrafts.map(x=>`<div class="dr"><b>${esc(x.title||"بدون عنوان")}</b><small>${new Date(x.saved).toLocaleDateString("ar")}</small><button class="btn o" data-o="${x.id}">فتح</button><button class="btn d" data-x="${x.id}">حذف</button></div>`).join("") : `<p>ما عندك مسودات</p>`, true); }
+function backup(){
+  if(!navigator.onLine) return toast("خذ النسخة وإنت متصل بالإنترنت");
+  const data = {v:1, date:new Date().toISOString(), sections:secText, stories:stories.map(({updated,...x})=>x)};
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));
+  a.download = "hikayat-backup-"+new Date().toISOString().slice(0,10)+".json"; document.body.appendChild(a); a.click(); a.remove(); toast("تم تنزيل النسخة");
+}
+$("rsIn").onchange = async e => {
+  const f = e.target.files[0]; if(!f) return;
+  try{
+    const d = JSON.parse(await f.text());
+    if(!d.stories || !confirm("استرجاع "+d.stories.length+" قصة؟ القصص بنفس المعرّف تنكتب فوقها.")) return;
+    for(const st of d.stories){ const {id,...x}=st; await db.collection("stories").doc(id).set({...x, updated:firebase.firestore.FieldValue.serverTimestamp()}); }
+    if(d.sections) await db.collection("config").doc("sections").set({text:d.sections});
+    toast("تم الاسترجاع");
+  }catch(err){ toast("فشل الاسترجاع"); }
+  e.target.value = "";
+};
+$("devp").onclick = async e => {
+  const t = e.target.closest("[data-a],[data-o],[data-x]"); if(!t) return; const a=t.dataset.a, d=$("devp");
+  if(t.dataset.o){ const x=curDrafts.find(y=>y.id===t.dataset.o); d.classList.remove("on"); return x && openDraft(x); }
+  if(t.dataset.x){ await kv("del",t.dataset.x); return showDrafts(); }
+  if(a==="close") d.classList.remove("on");
+  else if(a==="menu") devPanel();
+  else if(a==="new"){ d.classList.remove("on"); openEditor(null); }
+  else if(a==="drafts") showDrafts();
+  else if(a==="secs") dp(`<p style="color:#9fb0d6">كل سطر قسم. للمجموعة اكتب: اسم المجموعة: قسم، قسم</p><textarea id="secT">${esc(secText)}</textarea><div class="row"><button class="btn" data-a="secsave">حفظ</button></div>`, true);
+  else if(a==="secsave"){
+    const text = $("secT").value.trim(); if(!text) return;
+    if(!db || !navigator.onLine) return toast("الحفظ يحتاج اتصال");
+    try{ await db.collection("config").doc("sections").set({text}); secText=text; localStorage.setItem("secs",JSON.stringify(text)); buildNav(); toast("تم حفظ الأقسام"); }catch(err){ toast("فشل الحفظ (راجع قواعد Firestore)"); }
+  }
+  else if(a==="bk") backup();
+  else if(a==="rs") $("rsIn").click();
+  else if(a==="out"){ d.classList.remove("on"); auth.signOut(); toast("تم تسجيل الخروج"); }
+};
 let shownNew = false;
 function markKnown(id){ if(known && !known.includes(id)){ known=[...known,id]; LS.set("known",known); } }
 function updHeart(){ if(curStory) $("rFav").textContent = favs.includes(curStory.id) ? "♥" : "♡"; }
